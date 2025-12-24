@@ -1,6 +1,6 @@
 # Mycelium 🍄
 
-    Mycelium is a VS Code extension that provides a live graph view of symbols and their relationships in your code. It automatically extracts nodes and edges from your open files and displays them in an interactive, DAG-style graph. 
+Mycelium is a VS Code extension that provides a live graph view of symbols and their relationships in your code. It automatically extracts nodes and edges from your open files and displays them in an interactive, DAG-style graph. 
 
 What separates Mycelium from VS code's built-in outline viewer is its ability to scan and display symbols from all files in your workspace/folder.
 

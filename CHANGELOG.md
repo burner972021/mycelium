@@ -8,6 +8,13 @@ Reference: [Keep a Changelog](http://keepachangelog.com/).
 
 ### Unreleased
 
+- Click-to-focus drill-down: tap a node to zoom into it and its 1–2 degree
+  neighbours; tap the background (or the **Reset** button) to zoom back out.
+- Hide noisy leaf symbols (Variable/Constant/literals) by default so large
+  graphs are legible; toggle any type back on from the legend.
+- Parallel workspace scan (bounded concurrency) plus an auto-retry when language
+  servers are still cold, so the graph shows on open without hitting Refresh.
+
 - The **Spread** layout now uses `fcose` (fast force-directed) instead of the
   built-in `cose` — dramatically faster on large graphs — and is the default.
   Quality auto-drops to `draft` above 1000 visible nodes for speed.

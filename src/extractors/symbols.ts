@@ -8,6 +8,22 @@ const SOURCE_GLOB =
   '**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,c,h,cpp,hpp,cc,cs,go,rb,rs,php,swift,kt,kts,scala,vue,svelte}';
 const EXCLUDE_GLOB = '**/{node_modules,.git,dist,out,.vscode-test,bower_components}/**';
 const DEFAULT_MAX_FILES = 200;
+const SCAN_CONCURRENCY = 12;
+
+/** Run an async fn over items with a bounded number of concurrent workers. */
+async function runPool<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<unknown>
+): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      await fn(items[next++]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
 
 async function getDocumentSymbols(
   uri: vscode.Uri
@@ -86,9 +102,7 @@ export async function extractFromFiles(
   }
 
   const slice = unique.slice(0, maxFiles);
-  for (const uri of slice) {
-    await extractFileSymbols(store, uri);
-  }
+  await runPool(slice, SCAN_CONCURRENCY, (uri) => extractFileSymbols(store, uri));
   return { scanned: slice.length, total: unique.length };
 }
 

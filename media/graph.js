@@ -69,10 +69,15 @@
   let cy;
   let fullGraph = { nodes: [], edges: [] };
   let lastNote = '';
-  // 'LR' / 'TB' = dagre tree direction; 'fcose' = fast force-directed spread (default).
+  // 'LR' / 'TB' = dagre tree direction; 'fcose' = fast force-directed spread.
   let layoutMode = 'fcose';
-  // Symbol types the user has switched OFF via the legend.
-  const disabledTypes = new Set();
+  // Noisy leaf symbols (function-local vars/consts/literals) are hidden by
+  // default so big graphs stay legible — re-enable any type from the legend.
+  const NOISE_TYPES = ['Variable', 'Constant', 'String', 'Number', 'Boolean'];
+  const disabledTypes = new Set(NOISE_TYPES);
+  // Drill-down: when set, only this node + its 2-degree neighbourhood is shown.
+  let focusId = null;
+  let focusLabel = null;
 
   function buildStyle() {
     const labelPlacement =
@@ -108,6 +113,14 @@
         },
       },
       {
+        // the node the view is currently focused on
+        selector: 'node.focused',
+        style: {
+          'border-width': 3,
+          'border-color': rootStyles.getPropertyValue('--vscode-focusBorder').trim() || '#4a9eff',
+        },
+      },
+      {
         selector: 'edge',
         style: {
           width: 1.4,
@@ -119,7 +132,9 @@
           'curve-style': 'bezier',
         },
       },
+      // hidden by the type filter or by the drill-down focus
       { selector: '.filtered', style: { display: 'none' } },
+      { selector: '.outoffocus', style: { display: 'none' } },
     ];
   }
 
@@ -139,7 +154,6 @@
         idealEdgeLength: 55,
         nodeRepulsion: 4500,
         gravity: 0.25,
-        // pack the many disconnected file-trees together neatly
         packComponents: true,
       };
     }
@@ -159,7 +173,8 @@
     if (!cy) {
       return;
     }
-    // Lay out only what's visible so hidden (filtered) nodes don't waste space.
+    // Lay out only what's visible so hidden (filtered/out-of-focus) nodes
+    // don't waste space, and the view fits to the meaningful subset.
     cy.elements(':visible').layout(layoutOptions()).run();
   }
 
@@ -175,17 +190,69 @@
     });
   }
 
+  function applyFocus() {
+    if (!cy) {
+      return;
+    }
+    cy.batch(() => {
+      cy.nodes().removeClass('focused');
+      if (!focusId) {
+        cy.elements().removeClass('outoffocus');
+        return;
+      }
+      const node = cy.getElementById(focusId);
+      if (node.empty() || node.hasClass('filtered')) {
+        focusId = null;
+        focusLabel = null;
+        cy.elements().removeClass('outoffocus');
+        return;
+      }
+      // node + everything within 2 hops (parent, children, grandchildren,
+      // siblings, and the edges among them)
+      let keep = node.closedNeighborhood();
+      keep = keep.union(keep.neighborhood());
+      cy.elements().addClass('outoffocus');
+      keep.removeClass('outoffocus');
+      node.addClass('focused');
+    });
+  }
+
+  /** Re-apply the type filter + focus, then lay out and refresh the status. */
+  function rerender() {
+    applyFilter();
+    applyFocus();
+    runLayout();
+    refreshStatus();
+  }
+
+  function focusOn(node) {
+    focusId = node.id();
+    focusLabel = node.data('label');
+    rerender();
+  }
+
+  function resetFocus() {
+    if (!focusId) {
+      return;
+    }
+    focusId = null;
+    focusLabel = null;
+    rerender();
+  }
+
   function refreshStatus() {
     const total = (fullGraph.nodes || []).length;
     const visible = cy ? cy.nodes(':visible').length : total;
     const edges = cy ? cy.edges(':visible').length : (fullGraph.edges || []).length;
     const nodeText = visible === total ? `${total} nodes` : `${visible}/${total} nodes`;
     const parts = [`${nodeText} · ${edges} edges`];
+    if (focusLabel) {
+      parts.push(`focused: ${focusLabel} (tap background to reset)`);
+    } else if (disabledTypes.size > 0) {
+      parts.push(`${disabledTypes.size} type${disabledTypes.size > 1 ? 's' : ''} hidden — “All” to show`);
+    }
     if (lastNote) {
       parts.push(lastNote);
-    }
-    if (total > 1200 && disabledTypes.size === 0) {
-      parts.push('tip: click legend types to filter');
     }
     setStatus(parts.join(' · '));
   }
@@ -222,9 +289,7 @@
           disabledTypes.add(type);
         }
         item.classList.toggle('off');
-        applyFilter();
-        runLayout();
-        refreshStatus();
+        rerender();
       });
 
       legend.appendChild(item);
@@ -237,9 +302,7 @@
     allBtn.addEventListener('click', () => {
       disabledTypes.clear();
       buildLegend(types);
-      applyFilter();
-      runLayout();
-      refreshStatus();
+      rerender();
     });
     legend.appendChild(allBtn);
   }
@@ -247,22 +310,30 @@
   function render(graph, note) {
     fullGraph = { nodes: graph.nodes || [], edges: graph.edges || [] };
     lastNote = note || '';
+    focusId = null;
+    focusLabel = null;
 
     cy = cytoscape({
       container: document.getElementById('cy'),
       elements: fullGraph.nodes.concat(fullGraph.edges),
       style: buildStyle(),
       wheelSensitivity: 0.2,
-      // Clamp zoom so huge graphs don't fit down to invisible specks.
-      minZoom: 0.08,
+      minZoom: 0.05,
       maxZoom: 3,
+    });
+
+    // Drill-down: tap a node to focus on it + its 2-degree neighbourhood;
+    // tap the empty background to zoom back out.
+    cy.on('tap', 'node', (evt) => focusOn(evt.target));
+    cy.on('tap', (evt) => {
+      if (evt.target === cy) {
+        resetFocus();
+      }
     });
 
     const types = Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
     buildLegend(types);
-    applyFilter();
-    runLayout();
-    refreshStatus();
+    rerender();
   }
 
   function exportPng() {
@@ -294,6 +365,7 @@
       cy.fit(cy.elements(':visible'), 24);
     }
   });
+  document.getElementById('reset').addEventListener('click', resetFocus);
   document.getElementById('layoutSelect').addEventListener('change', (e) => {
     layoutMode = e.target.value;
     if (cy) {

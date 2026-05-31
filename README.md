@@ -18,6 +18,8 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 - Export the graph as a PNG image
 - Multiple layouts: a fast force-directed **Spread** view (default, powered by
   fcose) and tree views (left-to-right or top-down)
+- Click-to-focus drill-down: tap a node to zoom into it and its 1–2 degree
+  neighbours; tap the background or **Reset** to zoom back out
 - Graph state is retained when the view loses focus (no reload/rescan on refocus)
 - Works offline — graph libraries are bundled, no CDN/network required
 - Refresh / Fit / Layout / Export controls in the view toolbar (and command palette)

@@ -15,6 +15,7 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
   private _store = new GraphStore();
   private _scanning = false;
+  private _emptyRetries = 0;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -51,10 +52,20 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       vscode.window.onDidChangeActiveTextEditor(() => this.update()),
       vscode.workspace.onDidSaveTextDocument(() => this.update())
     );
+
+    // If the view becomes visible and we never managed to render anything
+    // (e.g. it was opened before the workspace finished loading), scan again.
+    view.onDidChangeVisibility(() => {
+      if (view.visible && this._store.toJSON().nodes.length === 0) {
+        this._emptyRetries = 0;
+        this.update();
+      }
+    });
   }
 
   /** Re-run the symbol scan and push the new graph to the webview. */
   refresh() {
+    this._emptyRetries = 0;
     return this.update();
   }
 
@@ -72,6 +83,8 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       return;
     }
     this._scanning = true;
+    let nodeCount = 0;
+    let scanned = 0;
     try {
       const store = new GraphStore();
       let note = '';
@@ -79,9 +92,10 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       const folders = vscode.workspace.workspaceFolders;
       if (folders && folders.length > 0) {
         // Workspace open: scan every source file in the folder(s).
-        const { scanned, total } = await extractWorkspaceSymbols(store);
-        if (total > scanned) {
-          note = `showing first ${scanned} of ${total} files`;
+        const result = await extractWorkspaceSymbols(store);
+        scanned = result.scanned;
+        if (result.total > result.scanned) {
+          note = `showing first ${result.scanned} of ${result.total} files`;
         }
       } else {
         // No workspace folder (a single loose file): scan the active editor.
@@ -92,9 +106,20 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       }
 
       this._store = store;
-      this._view.webview.postMessage({ type: 'update', data: store.toJSON(), note });
+      const data = store.toJSON();
+      nodeCount = data.nodes.length;
+      this._view.webview.postMessage({ type: 'update', data, note });
     } finally {
       this._scanning = false;
+    }
+
+    // Language servers are usually cold on first open and return no symbols;
+    // retry a few times so the graph appears without a manual refresh.
+    if (nodeCount === 0 && scanned > 0 && this._emptyRetries < 5) {
+      this._emptyRetries++;
+      setTimeout(() => this.update(), 1000);
+    } else if (nodeCount > 0) {
+      this._emptyRetries = 0;
     }
   }
 

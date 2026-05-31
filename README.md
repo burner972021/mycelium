@@ -14,7 +14,9 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 - Colour-coded nodes, labels, and edges by symbol type, with a legend
 - Theme-aware (dynamic) graph colouring
 - Export the graph as a PNG image
-- Refresh / Fit / Export controls in the view toolbar (and command palette)
+- Toggle layout direction (left-to-right ⇄ top-down) for readability
+- Works offline — graph libraries are bundled, no CDN/network required
+- Refresh / Fit / Layout / Export controls in the view toolbar (and command palette)
 
 
 ## Usage 🚀
@@ -23,8 +25,12 @@ Open the **Mycelium** view from the activity bar. With a folder open, the graph
 scans every source file in the workspace and groups each file's symbols beneath
 a file node; it rescans on save and when you switch editors. (With no folder
 open, it shows the symbols of the active file.) Use the toolbar to **Refresh**
-(rescan), **Fit** (recentre), or **Export PNG**. The same commands are
-available from the command palette (`Mycelium: …`).
+(rescan), **Fit** (recentre), **Layout** (switch left-to-right ⇄ top-down), or
+**Export PNG**. The Refresh and Export actions are also available from the
+command palette (`Mycelium: …`).
+
+The deep, side-on (left-to-right) layout is usually the most readable for code;
+hit **Layout** to flip to a top-down tree if you prefer.
 
 
 ## To-do ✅
@@ -32,6 +38,18 @@ available from the command palette (`Mycelium: …`).
 - Edge inference between symbols (calls / references), not just containment
 - Filtering by symbol type
 - Configurable scan limit / include & exclude globs (currently caps at 200 files)
+
+
+## Development 🛠
+
+```bash
+npm install
+npm run watch     # incremental build; or press F5 in VS Code to launch the Extension Host
+npm test          # integration tests (needs a display — use `xvfb-run -a npm test` on headless Linux)
+```
+
+The webview libraries (cytoscape / dagre) are copied from `node_modules` into
+`media/vendor` by the build step, so no network access is needed at runtime.
 
 
 ## Release Notes 📖

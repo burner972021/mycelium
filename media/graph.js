@@ -57,6 +57,72 @@
   };
 
   let cy;
+  // Left-to-right reads much better than top-down for deep symbol trees:
+  // depth grows horizontally and siblings stack vertically (scrollable).
+  let rankDir = 'LR';
+
+  function buildStyle() {
+    const labelPlacement =
+      rankDir === 'LR'
+        ? { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 5, 'text-margin-y': 0 }
+        : { 'text-halign': 'center', 'text-valign': 'bottom', 'text-margin-x': 0, 'text-margin-y': 4 };
+
+    return [
+      {
+        selector: 'node',
+        style: Object.assign(
+          {
+            label: 'data(label)',
+            'background-color': (ele) => colourFor(ele.data('type')),
+            color: (ele) => colourFor(ele.data('type')),
+            'font-size': 10,
+            width: 16,
+            height: 16,
+            'min-zoomed-font-size': 6,
+            'text-outline-color': themeBg,
+            'text-outline-width': 1,
+          },
+          labelPlacement
+        ),
+      },
+      {
+        selector: 'node[type = "File"]',
+        style: {
+          shape: 'round-rectangle',
+          width: 20,
+          height: 20,
+          'font-weight': 'bold',
+        },
+      },
+      {
+        selector: 'edge',
+        style: {
+          width: 1.4,
+          'line-color': (ele) => darken(colourFor(ele.target().data('type')), 0.7),
+          'target-arrow-color': (ele) =>
+            darken(colourFor(ele.target().data('type')), 0.7),
+          'target-arrow-shape': 'triangle',
+          'arrow-scale': 0.8,
+          'curve-style': 'bezier',
+        },
+      },
+    ];
+  }
+
+  function runLayout() {
+    if (!cy) {
+      return;
+    }
+    cy.layout({
+      name: 'dagre',
+      rankDir,
+      nodeSep: 18,
+      edgeSep: 8,
+      rankSep: 55,
+      fit: true,
+      padding: 24,
+    }).run();
+  }
 
   function buildLegend(types) {
     const legend = document.getElementById('legend');
@@ -79,51 +145,21 @@
   }
 
   function render(graph, note) {
-    const elements = (graph.nodes || []).concat(graph.edges || []);
+    const nodes = graph.nodes || [];
+    const edges = graph.edges || [];
 
     cy = cytoscape({
       container: document.getElementById('cy'),
-      elements,
-      style: [
-        {
-          selector: 'node',
-          style: {
-            label: 'data(label)',
-            'background-color': (ele) => colourFor(ele.data('type')),
-            color: (ele) => colourFor(ele.data('type')),
-            'font-size': 9,
-            'text-valign': 'bottom',
-            'text-halign': 'center',
-            'text-margin-y': 3,
-            width: 14,
-            height: 14,
-          },
-        },
-        {
-          selector: 'edge',
-          style: {
-            width: 1.4,
-            'line-color': (ele) => darken(colourFor(ele.target().data('type')), 0.7),
-            'target-arrow-color': (ele) =>
-              darken(colourFor(ele.target().data('type')), 0.7),
-            'target-arrow-shape': 'triangle',
-            'arrow-scale': 0.8,
-            'curve-style': 'bezier',
-          },
-        },
-      ],
-      layout: { name: 'dagre', rankDir: 'TB', nodeSep: 20, rankSep: 40 },
+      elements: nodes.concat(edges),
+      style: buildStyle(),
       wheelSensitivity: 0.2,
     });
+    runLayout();
 
-    const types = Array.from(
-      new Set((graph.nodes || []).map((n) => n.data.type || 'Symbol'))
-    ).sort();
+    const types = Array.from(new Set(nodes.map((n) => n.data.type || 'Symbol'))).sort();
     buildLegend(types);
 
-    const counts = `${(graph.nodes || []).length} nodes · ${
-      (graph.edges || []).length
-    } edges`;
+    const counts = `${nodes.length} nodes · ${edges.length} edges`;
     setStatus(note ? `${counts} · ${note}` : counts);
   }
 
@@ -153,7 +189,14 @@
   });
   document.getElementById('fit').addEventListener('click', () => {
     if (cy) {
-      cy.fit(undefined, 20);
+      cy.fit(undefined, 24);
+    }
+  });
+  document.getElementById('layout').addEventListener('click', () => {
+    rankDir = rankDir === 'LR' ? 'TB' : 'LR';
+    if (cy) {
+      cy.style(buildStyle());
+      runLayout();
     }
   });
   document.getElementById('export').addEventListener('click', exportPng);

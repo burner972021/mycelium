@@ -1,2 +1,6 @@
 out
 .vscodeignore
+media/vendor
+.vscode-test
+dist/*.map
+*.vsix

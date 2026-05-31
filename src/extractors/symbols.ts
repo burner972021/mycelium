@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { GraphStore } from '../graph/store';
 
@@ -11,10 +12,15 @@ const DEFAULT_MAX_FILES = 200;
 async function getDocumentSymbols(
   uri: vscode.Uri
 ): Promise<vscode.DocumentSymbol[] | undefined> {
-  return vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
-    'vscode.executeDocumentSymbolProvider',
-    uri
-  );
+  try {
+    return await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+      'vscode.executeDocumentSymbolProvider',
+      uri
+    );
+  } catch {
+    // Unreadable file / broken symlink / no provider: treat as no symbols.
+    return undefined;
+  }
 }
 
 function walk(
@@ -55,6 +61,38 @@ export async function extractFileSymbols(
 }
 
 /**
+ * Process an explicit list of files, de-duplicating by real (symlink-resolved)
+ * path so the same underlying file isn't rendered twice. Exposed for testing.
+ */
+export async function extractFromFiles(
+  store: GraphStore,
+  uris: vscode.Uri[],
+  maxFiles = DEFAULT_MAX_FILES
+): Promise<{ scanned: number; total: number }> {
+  const seen = new Set<string>();
+  const unique: vscode.Uri[] = [];
+  for (const uri of uris) {
+    let real = uri.fsPath;
+    try {
+      real = fs.realpathSync(uri.fsPath);
+    } catch {
+      // Broken symlink or unreadable path: fall back to the literal path.
+    }
+    if (seen.has(real)) {
+      continue;
+    }
+    seen.add(real);
+    unique.push(uri);
+  }
+
+  const slice = unique.slice(0, maxFiles);
+  for (const uri of slice) {
+    await extractFileSymbols(store, uri);
+  }
+  return { scanned: slice.length, total: unique.length };
+}
+
+/**
  * Scan every source file in the workspace and build a forest of
  * file -> symbol nodes.
  */
@@ -63,9 +101,5 @@ export async function extractWorkspaceSymbols(
   maxFiles = DEFAULT_MAX_FILES
 ): Promise<{ scanned: number; total: number }> {
   const uris = await vscode.workspace.findFiles(SOURCE_GLOB, EXCLUDE_GLOB);
-  const slice = uris.slice(0, maxFiles);
-  for (const uri of slice) {
-    await extractFileSymbols(store, uri);
-  }
-  return { scanned: slice.length, total: uris.length };
+  return extractFromFiles(store, uris, maxFiles);
 }

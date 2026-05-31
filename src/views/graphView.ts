@@ -128,10 +128,16 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     const styleUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.css')
     );
+    const vendorUri = (file: string) =>
+      webview
+        .asWebviewUri(
+          vscode.Uri.joinPath(this.context.extensionUri, 'media', 'vendor', file)
+        )
+        .toString();
     const csp = [
       `default-src 'none';`,
       `img-src ${webview.cspSource} https: data:;`,
-      `script-src 'nonce-${nonce}' https://unpkg.com;`,
+      `script-src 'nonce-${nonce}';`,
       `style-src ${webview.cspSource} 'unsafe-inline';`,
       `font-src ${webview.cspSource};`,
     ].join(' ');
@@ -145,6 +151,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       .replace(/{{csp}}/g, csp)
       .replace(/{{nonce}}/g, nonce)
       .replace(/{{scriptUri}}/g, scriptUri.toString())
-      .replace(/{{styleUri}}/g, styleUri.toString());
+      .replace(/{{styleUri}}/g, styleUri.toString())
+      .replace(/{{cytoscapeUri}}/g, vendorUri('cytoscape.min.js'))
+      .replace(/{{dagreUri}}/g, vendorUri('dagre.min.js'))
+      .replace(/{{cytoscapeDagreUri}}/g, vendorUri('cytoscape-dagre.js'));
   }
 }

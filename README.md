@@ -16,8 +16,9 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
   Constants, etc. to declutter large workspaces)
 - Theme-aware (dynamic) graph colouring
 - Export the graph as a PNG image
-- Multiple layouts: tree (left-to-right or top-down) and a force-directed
-  **Spread** view for large, busy graphs
+- Multiple layouts: a fast force-directed **Spread** view (default, powered by
+  fcose) and tree views (left-to-right or top-down)
+- Graph state is retained when the view loses focus (no reload/rescan on refocus)
 - Works offline — graph libraries are bundled, no CDN/network required
 - Refresh / Fit / Layout / Export controls in the view toolbar (and command palette)
 
@@ -34,9 +35,10 @@ and Export actions are also available from the command palette (`Mycelium: …`)
 **Decluttering large graphs:** click a type in the legend to hide/show all nodes
 of that type (e.g. turn off *Variable* and *Constant* to see just the structure);
 **All** restores everything. The **Layout** dropdown offers a left-to-right or
-top-down tree, plus a force-directed **Spread** view that fans nodes out in 2D
-instead of stacking them in a line. The view also clamps how far it zooms out so
-nodes stay visible on very large workspaces — use scroll/drag to pan.
+top-down tree, plus a fast force-directed **Spread** view (the default) that fans
+nodes out in 2D instead of stacking them in a line. The view also clamps how far
+it zooms out so nodes stay visible on very large workspaces — use scroll/drag to
+pan.
 
 
 ## To-do ✅

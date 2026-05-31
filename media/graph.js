@@ -3,6 +3,16 @@
 (function () {
   const vscode = acquireVsCodeApi();
 
+  // fcose ships as a registrable cytoscape extension. Register it if it didn't
+  // auto-register; calling use() twice throws, which we ignore.
+  try {
+    if (window.cytoscapeFcose && cytoscape && typeof cytoscape.use === 'function') {
+      cytoscape.use(window.cytoscapeFcose);
+    }
+  } catch (e) {
+    /* already registered */
+  }
+
   // Colour palette keyed by vscode.SymbolKind name. Drives the dynamic
   // colouring of nodes, their labels and the edges leading into them.
   const TYPE_COLOURS = {
@@ -59,8 +69,8 @@
   let cy;
   let fullGraph = { nodes: [], edges: [] };
   let lastNote = '';
-  // 'LR' / 'TB' = dagre tree direction; 'cose' = force-directed spread (default).
-  let layoutMode = 'cose';
+  // 'LR' / 'TB' = dagre tree direction; 'fcose' = fast force-directed spread (default).
+  let layoutMode = 'fcose';
   // Symbol types the user has switched OFF via the legend.
   const disabledTypes = new Set();
 
@@ -114,21 +124,23 @@
   }
 
   function layoutOptions() {
-    if (layoutMode === 'cose') {
+    if (layoutMode === 'fcose') {
+      const visible = cy ? cy.nodes(':visible').length : 0;
       return {
-        name: 'cose',
+        name: 'fcose',
+        // 'draft' (spectral only) is near-instant on big graphs; 'default'
+        // adds force-directed polish for nicer small/medium graphs.
+        quality: visible > 1000 ? 'draft' : 'default',
         animate: false,
         randomize: true,
         fit: true,
         padding: 30,
-        nodeOverlap: 12,
-        idealEdgeLength: 50,
-        edgeElasticity: 100,
-        nestingFactor: 1.2,
-        gravity: 1,
-        numIter: 1000,
-        // spread disconnected file-trees apart instead of stacking them
-        componentSpacing: 120,
+        nodeSeparation: 75,
+        idealEdgeLength: 55,
+        nodeRepulsion: 4500,
+        gravity: 0.25,
+        // pack the many disconnected file-trees together neatly
+        packComponents: true,
       };
     }
     return {

@@ -11,6 +11,10 @@ const VENDOR_FILES = [
 	['cytoscape', 'dist', 'cytoscape.min.js'],
 	['dagre', 'dist', 'dagre.min.js'],
 	['cytoscape-dagre', 'cytoscape-dagre.js'],
+	// fcose (fast force-directed layout) + its transitive UMD deps.
+	['layout-base', 'layout-base.js'],
+	['cose-base', 'cose-base.js'],
+	['cytoscape-fcose', 'cytoscape-fcose.js'],
 ];
 
 function copyVendor() {

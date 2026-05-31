@@ -9,6 +9,9 @@
   <script nonce="{{nonce}}" src="{{cytoscapeUri}}"></script>
   <script nonce="{{nonce}}" src="{{dagreUri}}"></script>
   <script nonce="{{nonce}}" src="{{cytoscapeDagreUri}}"></script>
+  <script nonce="{{nonce}}" src="{{layoutBaseUri}}"></script>
+  <script nonce="{{nonce}}" src="{{coseBaseUri}}"></script>
+  <script nonce="{{nonce}}" src="{{fcoseUri}}"></script>
 </head>
 <body>
   <div id="toolbar">
@@ -16,7 +19,7 @@
     <button id="fit" title="Fit graph to view">⤢ Fit</button>
     <label id="layoutLabel" title="Choose how the graph is laid out">Layout:
       <select id="layoutSelect">
-        <option value="cose" selected>Spread</option>
+        <option value="fcose" selected>Spread</option>
         <option value="LR">Tree →</option>
         <option value="TB">Tree ↓</option>
       </select>

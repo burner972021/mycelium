@@ -154,6 +154,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       .replace(/{{styleUri}}/g, styleUri.toString())
       .replace(/{{cytoscapeUri}}/g, vendorUri('cytoscape.min.js'))
       .replace(/{{dagreUri}}/g, vendorUri('dagre.min.js'))
-      .replace(/{{cytoscapeDagreUri}}/g, vendorUri('cytoscape-dagre.js'));
+      .replace(/{{cytoscapeDagreUri}}/g, vendorUri('cytoscape-dagre.js'))
+      .replace(/{{layoutBaseUri}}/g, vendorUri('layout-base.js'))
+      .replace(/{{coseBaseUri}}/g, vendorUri('cose-base.js'))
+      .replace(/{{fcoseUri}}/g, vendorUri('cytoscape-fcose.js'));
   }
 }

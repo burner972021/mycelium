@@ -8,6 +8,13 @@ Reference: [Keep a Changelog](http://keepachangelog.com/).
 
 ### Unreleased
 
+- The **Spread** layout now uses `fcose` (fast force-directed) instead of the
+  built-in `cose` — dramatically faster on large graphs — and is the default.
+  Quality auto-drops to `draft` above 1000 visible nodes for speed.
+- Retain the webview context when the view is hidden
+  (`retainContextWhenHidden`) so the graph no longer reloads/rescans every time
+  you click away from and back to the view.
+
 - Filter the graph by symbol type via a clickable legend (with an **All** reset),
   so large workspaces can be decluttered down to just the structural symbols.
 - Layout picker: left-to-right tree, top-down tree, or a force-directed **Spread**

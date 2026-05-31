@@ -14,7 +14,13 @@
   <div id="toolbar">
     <button id="refresh" title="Rescan the workspace">⟳ Refresh</button>
     <button id="fit" title="Fit graph to view">⤢ Fit</button>
-    <button id="layout" title="Toggle layout direction (left-to-right / top-down)">⇄ Layout</button>
+    <label id="layoutLabel" title="Choose how the graph is laid out">Layout:
+      <select id="layoutSelect">
+        <option value="cose" selected>Spread</option>
+        <option value="LR">Tree →</option>
+        <option value="TB">Tree ↓</option>
+      </select>
+    </label>
     <button id="export" title="Export the graph as a PNG image">⭳ Export PNG</button>
     <span id="status"></span>
   </div>

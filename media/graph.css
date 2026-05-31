@@ -1,9 +1,9 @@
 html,
 body {
-  width: 100%;
-  height: 100%;
   margin: 0;
   padding: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   font-family: var(--vscode-font-family);
   font-size: var(--vscode-font-size);
@@ -33,25 +33,66 @@ body {
   background: var(--vscode-button-hoverBackground);
 }
 
+#layoutLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.85;
+}
+
+#layoutSelect {
+  cursor: pointer;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border));
+  border-radius: 2px;
+  padding: 2px 4px;
+  font-size: var(--vscode-font-size);
+}
+
 #status {
   margin-left: auto;
   opacity: 0.75;
   font-size: 0.85em;
+  text-align: right;
 }
 
 #legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  align-items: center;
+  gap: 4px 8px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--vscode-panel-border);
   font-size: 0.8em;
 }
 
+#legend .hint {
+  opacity: 0.6;
+  margin-right: 2px;
+}
+
+/* Legend entries double as type filter toggles. */
 #legend .item {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  cursor: pointer;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font: inherit;
+}
+
+#legend .item:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(127, 127, 127, 0.15));
+}
+
+#legend .item.off {
+  opacity: 0.4;
+  text-decoration: line-through;
 }
 
 #legend .swatch {
@@ -59,6 +100,22 @@ body {
   height: 10px;
   border-radius: 50%;
   display: inline-block;
+  flex: 0 0 auto;
+}
+
+#legend .ctl {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 3px;
+  color: var(--vscode-foreground);
+  padding: 1px 6px;
+  font: inherit;
+  opacity: 0.8;
+}
+
+#legend .ctl:hover {
+  opacity: 1;
 }
 
 #cy {

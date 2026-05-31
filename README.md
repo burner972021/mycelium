@@ -11,10 +11,13 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 - Workspace-wide scanning: every source file becomes a node with its symbols beneath it
 - Interactive, zoomable DAG layout
 - Heuristic project view
-- Colour-coded nodes, labels, and edges by symbol type, with a legend
+- Colour-coded nodes, labels, and edges by symbol type
+- Clickable legend that filters the graph by symbol type (hide Variables,
+  Constants, etc. to declutter large workspaces)
 - Theme-aware (dynamic) graph colouring
 - Export the graph as a PNG image
-- Toggle layout direction (left-to-right ⇄ top-down) for readability
+- Multiple layouts: tree (left-to-right or top-down) and a force-directed
+  **Spread** view for large, busy graphs
 - Works offline — graph libraries are bundled, no CDN/network required
 - Refresh / Fit / Layout / Export controls in the view toolbar (and command palette)
 
@@ -25,12 +28,15 @@ Open the **Mycelium** view from the activity bar. With a folder open, the graph
 scans every source file in the workspace and groups each file's symbols beneath
 a file node; it rescans on save and when you switch editors. (With no folder
 open, it shows the symbols of the active file.) Use the toolbar to **Refresh**
-(rescan), **Fit** (recentre), **Layout** (switch left-to-right ⇄ top-down), or
-**Export PNG**. The Refresh and Export actions are also available from the
-command palette (`Mycelium: …`).
+(rescan), **Fit** (recentre), pick a **Layout**, or **Export PNG**. The Refresh
+and Export actions are also available from the command palette (`Mycelium: …`).
 
-The deep, side-on (left-to-right) layout is usually the most readable for code;
-hit **Layout** to flip to a top-down tree if you prefer.
+**Decluttering large graphs:** click a type in the legend to hide/show all nodes
+of that type (e.g. turn off *Variable* and *Constant* to see just the structure);
+**All** restores everything. The **Layout** dropdown offers a left-to-right or
+top-down tree, plus a force-directed **Spread** view that fans nodes out in 2D
+instead of stacking them in a line. The view also clamps how far it zooms out so
+nodes stay visible on very large workspaces — use scroll/drag to pan.
 
 
 ## To-do ✅

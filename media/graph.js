@@ -57,13 +57,16 @@
   };
 
   let cy;
-  // Left-to-right reads much better than top-down for deep symbol trees:
-  // depth grows horizontally and siblings stack vertically (scrollable).
-  let rankDir = 'LR';
+  let fullGraph = { nodes: [], edges: [] };
+  let lastNote = '';
+  // 'LR' / 'TB' = dagre tree direction; 'cose' = force-directed spread (default).
+  let layoutMode = 'cose';
+  // Symbol types the user has switched OFF via the legend.
+  const disabledTypes = new Set();
 
   function buildStyle() {
     const labelPlacement =
-      rankDir === 'LR'
+      layoutMode === 'LR'
         ? { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 5, 'text-margin-y': 0 }
         : { 'text-halign': 'center', 'text-valign': 'bottom', 'text-margin-x': 0, 'text-margin-y': 4 };
 
@@ -78,7 +81,7 @@
             'font-size': 10,
             width: 16,
             height: 16,
-            'min-zoomed-font-size': 6,
+            'min-zoomed-font-size': 7,
             'text-outline-color': themeBg,
             'text-outline-width': 1,
           },
@@ -106,22 +109,73 @@
           'curve-style': 'bezier',
         },
       },
+      { selector: '.filtered', style: { display: 'none' } },
     ];
+  }
+
+  function layoutOptions() {
+    if (layoutMode === 'cose') {
+      return {
+        name: 'cose',
+        animate: false,
+        randomize: true,
+        fit: true,
+        padding: 30,
+        nodeOverlap: 12,
+        idealEdgeLength: 50,
+        edgeElasticity: 100,
+        nestingFactor: 1.2,
+        gravity: 1,
+        numIter: 1000,
+        // spread disconnected file-trees apart instead of stacking them
+        componentSpacing: 120,
+      };
+    }
+    return {
+      name: 'dagre',
+      rankDir: layoutMode,
+      nodeSep: 22,
+      edgeSep: 10,
+      rankSep: 60,
+      animate: false,
+      fit: true,
+      padding: 24,
+    };
   }
 
   function runLayout() {
     if (!cy) {
       return;
     }
-    cy.layout({
-      name: 'dagre',
-      rankDir,
-      nodeSep: 18,
-      edgeSep: 8,
-      rankSep: 55,
-      fit: true,
-      padding: 24,
-    }).run();
+    // Lay out only what's visible so hidden (filtered) nodes don't waste space.
+    cy.elements(':visible').layout(layoutOptions()).run();
+  }
+
+  function applyFilter() {
+    if (!cy) {
+      return;
+    }
+    cy.batch(() => {
+      cy.nodes().forEach((n) => n.toggleClass('filtered', disabledTypes.has(n.data('type'))));
+      cy.edges().forEach((e) =>
+        e.toggleClass('filtered', e.source().hasClass('filtered') || e.target().hasClass('filtered'))
+      );
+    });
+  }
+
+  function refreshStatus() {
+    const total = (fullGraph.nodes || []).length;
+    const visible = cy ? cy.nodes(':visible').length : total;
+    const edges = cy ? cy.edges(':visible').length : (fullGraph.edges || []).length;
+    const nodeText = visible === total ? `${total} nodes` : `${visible}/${total} nodes`;
+    const parts = [`${nodeText} · ${edges} edges`];
+    if (lastNote) {
+      parts.push(lastNote);
+    }
+    if (total > 1200 && disabledTypes.size === 0) {
+      parts.push('tip: click legend types to filter');
+    }
+    setStatus(parts.join(' · '));
   }
 
   function buildLegend(types) {
@@ -130,9 +184,17 @@
       return;
     }
     legend.innerHTML = '';
+
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    hint.textContent = 'Show:';
+    legend.appendChild(hint);
+
     for (const type of types) {
-      const item = document.createElement('span');
-      item.className = 'item';
+      const item = document.createElement('button');
+      item.className = 'item' + (disabledTypes.has(type) ? ' off' : '');
+      item.title = `Toggle ${type} nodes`;
+
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
       swatch.style.backgroundColor = colourFor(type);
@@ -140,27 +202,55 @@
       label.textContent = type;
       item.appendChild(swatch);
       item.appendChild(label);
+
+      item.addEventListener('click', () => {
+        if (disabledTypes.has(type)) {
+          disabledTypes.delete(type);
+        } else {
+          disabledTypes.add(type);
+        }
+        item.classList.toggle('off');
+        applyFilter();
+        runLayout();
+        refreshStatus();
+      });
+
       legend.appendChild(item);
     }
+
+    const allBtn = document.createElement('button');
+    allBtn.className = 'ctl';
+    allBtn.textContent = 'All';
+    allBtn.title = 'Show all types';
+    allBtn.addEventListener('click', () => {
+      disabledTypes.clear();
+      buildLegend(types);
+      applyFilter();
+      runLayout();
+      refreshStatus();
+    });
+    legend.appendChild(allBtn);
   }
 
   function render(graph, note) {
-    const nodes = graph.nodes || [];
-    const edges = graph.edges || [];
+    fullGraph = { nodes: graph.nodes || [], edges: graph.edges || [] };
+    lastNote = note || '';
 
     cy = cytoscape({
       container: document.getElementById('cy'),
-      elements: nodes.concat(edges),
+      elements: fullGraph.nodes.concat(fullGraph.edges),
       style: buildStyle(),
       wheelSensitivity: 0.2,
+      // Clamp zoom so huge graphs don't fit down to invisible specks.
+      minZoom: 0.08,
+      maxZoom: 3,
     });
-    runLayout();
 
-    const types = Array.from(new Set(nodes.map((n) => n.data.type || 'Symbol'))).sort();
+    const types = Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
     buildLegend(types);
-
-    const counts = `${nodes.length} nodes · ${edges.length} edges`;
-    setStatus(note ? `${counts} · ${note}` : counts);
+    applyFilter();
+    runLayout();
+    refreshStatus();
   }
 
   function exportPng() {
@@ -189,11 +279,11 @@
   });
   document.getElementById('fit').addEventListener('click', () => {
     if (cy) {
-      cy.fit(undefined, 24);
+      cy.fit(cy.elements(':visible'), 24);
     }
   });
-  document.getElementById('layout').addEventListener('click', () => {
-    rankDir = rankDir === 'LR' ? 'TB' : 'LR';
+  document.getElementById('layoutSelect').addEventListener('change', (e) => {
+    layoutMode = e.target.value;
     if (cy) {
       cy.style(buildStyle());
       runLayout();

@@ -8,6 +8,13 @@ Reference: [Keep a Changelog](http://keepachangelog.com/).
 
 ### Unreleased
 
+- Filter the graph by symbol type via a clickable legend (with an **All** reset),
+  so large workspaces can be decluttered down to just the structural symbols.
+- Layout picker: left-to-right tree, top-down tree, or a force-directed **Spread**
+  view; disconnected file-trees are spaced apart instead of stacked in a line.
+- Clamp the minimum zoom so huge graphs no longer fit down to invisible specks;
+  filtering and Fit operate on the visible subset.
+
 - Workspace-wide scanning: every source file becomes a node with its symbols
   beneath it (falls back to the active file when no folder is open). Symbol ids
   are now namespaced per file to avoid cross-file collisions.

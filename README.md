@@ -7,22 +7,12 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 
 ## Features 🌿
 
-- Real-time symbol graph in the sidebar
-- Workspace-wide scanning: every source file becomes a node with its symbols beneath it
-- Interactive, zoomable DAG layout
-- Heuristic project view
-- Colour-coded nodes, labels, and edges by symbol type
-- Clickable legend that filters the graph by symbol type (hide Variables,
-  Constants, etc. to declutter large workspaces)
-- Theme-aware (dynamic) graph colouring
-- Export the graph as a PNG image
-- Multiple layouts: a fast force-directed **Spread** view (default, powered by
-  fcose) and tree views (left-to-right or top-down)
-- Click-to-focus drill-down: tap a node to zoom into it and its 1–2 degree
-  neighbours; tap the background or **Reset** to zoom back out
-- Graph state is retained when the view loses focus (no reload/rescan on refocus)
-- Works offline — graph libraries are bundled, no CDN/network required
-- Refresh / Fit / Layout / Export controls in the view toolbar (and command palette)
+- **Workspace-wide symbol graph** — every source file and its symbols, live in the sidebar
+- **Click-to-focus drill-down** — tap a node to zoom into its 1–2 degree neighbourhood; background or **Reset** zooms out
+- **Type filtering** — colour-coded, theme-aware nodes/edges with a clickable legend to hide noisy types (**All** resets)
+- **Layouts** — fast force-directed *Spread* (default) plus left-to-right / top-down trees
+- **Export & controls** — PNG export and Refresh / Fit / Layout, in the toolbar and command palette
+- **Works offline** — graph libraries bundled, no network required
 
 
 ## Usage 🚀
@@ -64,7 +54,8 @@ The webview libraries (cytoscape / dagre) are copied from `node_modules` into
 
 ## Release Notes 📖
 
-Ver. 0.0. Still under development! Come back soon ^^
+Ver. 0.1.0 — first tagged release. Still pre-1.0 and actively developed; see the
+[to-do](#to-do-) and [CHANGELOG](CHANGELOG.md).
 
 ## Changelog 📝
 

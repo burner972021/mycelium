@@ -4,4 +4,4 @@ media/vendor
 .vscode-test
 dist/*.map
 *.vsix
-.claude/settings.local.json
+.claude

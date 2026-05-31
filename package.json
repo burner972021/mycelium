@@ -3,7 +3,7 @@
   "displayName": "mycelium",
   "publisher": "burner972021",
   "description": "lightweight symbol tree/graph view manager for vscode",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "engines": {
     "vscode": "^1.107.1"
   },

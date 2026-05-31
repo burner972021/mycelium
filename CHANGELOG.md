@@ -4,52 +4,41 @@ All notable changes to Mycelium will be documented in this file.
 
 Reference: [Keep a Changelog](http://keepachangelog.com/).
 
-## [0.0] STILL UNDER DEVELOPMENT
+## [0.1.0] - 2026-05-31
 
-### Unreleased
+First tagged release.
 
-- Click-to-focus drill-down: tap a node to zoom into it and its 1–2 degree
-  neighbours; tap the background (or the **Reset** button) to zoom back out.
-- Hide noisy leaf symbols (Variable/Constant/literals) by default so large
-  graphs are legible; toggle any type back on from the legend.
-- Parallel workspace scan (bounded concurrency) plus an auto-retry when language
-  servers are still cold, so the graph shows on open without hitting Refresh.
+### Added
+- Workspace-wide symbol graph: every source file becomes a node with its symbols
+  beneath it (falls back to the active file when no folder is open).
+- Colour-coded, theme-aware nodes / labels / edges by symbol type, with a
+  clickable legend that filters the graph (noisy leaf types hidden by default;
+  **All** resets).
+- Click-to-focus drill-down: tap a node to zoom into its 1–2 degree
+  neighbourhood; tap the background or **Reset** to zoom back out.
+- Layout picker: fast force-directed **Spread** (fcose, default) plus
+  left-to-right and top-down trees.
+- PNG export, and Refresh / Fit / Layout / Export toolbar and command-palette
+  actions.
+- Integration test suite (GraphStore + extractor, including cross-file symlink
+  cases).
 
-- The **Spread** layout now uses `fcose` (fast force-directed) instead of the
-  built-in `cose` — dramatically faster on large graphs — and is the default.
-  Quality auto-drops to `draft` above 1000 visible nodes for speed.
-- Retain the webview context when the view is hidden
-  (`retainContextWhenHidden`) so the graph no longer reloads/rescans every time
-  you click away from and back to the view.
+### Changed
+- Graph libraries (cytoscape / dagre / fcose) are bundled locally and loaded
+  under a strict Content-Security-Policy — works offline, no CDN.
+- Webview context is retained when hidden, so switching away no longer
+  reloads / rescans the workspace.
+- Workspace scan runs with bounded concurrency; symbol ids are namespaced per
+  file; files are de-duplicated by real (symlink-resolved) path.
+- Node types now reflect real `vscode.SymbolKind` names (was always `symbol`).
 
-- Filter the graph by symbol type via a clickable legend (with an **All** reset),
-  so large workspaces can be decluttered down to just the structural symbols.
-- Layout picker: left-to-right tree, top-down tree, or a force-directed **Spread**
-  view; disconnected file-trees are spaced apart instead of stacked in a line.
-- Clamp the minimum zoom so huge graphs no longer fit down to invisible specks;
-  filtering and Fit operate on the visible subset.
+### Fixed
+- Graph appears on open (auto-retry while language servers are cold) instead of
+  needing a manual Refresh.
+- Minimum zoom is clamped so huge graphs no longer shrink to invisible specks.
+- Replaced the broken inline webview HTML; removed the orphaned
+  `src/views/graphView.html`.
 
-- Workspace-wide scanning: every source file becomes a node with its symbols
-  beneath it (falls back to the active file when no folder is open). Symbol ids
-  are now namespaced per file to avoid cross-file collisions.
-- De-duplicate files by real (symlink-resolved) path so a symlink and its target
-  aren't rendered twice; unreadable files / broken symlinks are skipped quietly.
-- Bundle cytoscape / dagre / cytoscape-dagre locally (copied to `media/vendor`
-  at build time) so the graph works offline; tightened the webview CSP to drop
-  the CDN allowance.
-- More readable layout: left-to-right by default, fit-on-render, better spacing,
-  and a toolbar button to toggle direction (LR / TB).
-- Added an integration test suite (GraphStore + extractor, including cross-file
-  symlink cases).
-- Colour-code nodes, labels, and edges by symbol type, with a legend
-- Theme-aware (dynamic) graph colouring
-- Real symbol kinds are now used as node types (was always `symbol`)
-- PNG export of the graph (toolbar button + `Mycelium: Export Graph as PNG`)
-- Toolbar controls (Refresh / Fit / Export) and matching commands
-- Moved the inline webview HTML into `media/graph.html` + `media/graph.css` +
-  `media/graph.js`, with a Content-Security-Policy and nonces
-- Removed the orphaned, out-of-sync `src/views/graphView.html`
+## [0.0] - 2025-12-25
 
-### Initial push: 25/12/2025
-
-- pushed all files
+- Initial push.

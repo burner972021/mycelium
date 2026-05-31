@@ -15,7 +15,7 @@ export class GraphStore {
   toJSON() {
     return {
       nodes: Array.from(this.nodes.values()).map(n => ({
-        data: { id: n.id, label: n.label }
+        data: { id: n.id, label: n.label, type: n.type }
       })),
       edges: this.edges.map(e => ({
         data: {

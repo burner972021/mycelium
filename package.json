@@ -11,7 +11,9 @@
     "Other"
   ],
   "activationEvents": [
-    "onView:mycelium.graphView"
+    "onView:mycelium.graphView",
+    "onCommand:mycelium.refresh",
+    "onCommand:mycelium.export"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -30,6 +32,32 @@
           "type": "webview",
           "id": "mycelium.graphView",
           "name": "Graph"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mycelium.refresh",
+        "title": "Mycelium: Refresh Graph",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "mycelium.export",
+        "title": "Mycelium: Export Graph as PNG",
+        "icon": "$(desktop-download)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "mycelium.refresh",
+          "when": "view == mycelium.graphView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mycelium.export",
+          "when": "view == mycelium.graphView",
+          "group": "navigation@2"
         }
       ]
     }

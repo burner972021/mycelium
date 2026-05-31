@@ -1,0 +1,69 @@
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#toolbar button {
+  cursor: pointer;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: none;
+  border-radius: 2px;
+  padding: 4px 8px;
+  font-size: var(--vscode-font-size);
+}
+
+#toolbar button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+#status {
+  margin-left: auto;
+  opacity: 0.75;
+  font-size: 0.85em;
+}
+
+#legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  font-size: 0.8em;
+}
+
+#legend .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#legend .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+#cy {
+  width: 100%;
+  /* toolbar + legend take the top rows; leave the rest for the canvas */
+  height: calc(100vh - 78px);
+  display: block;
+}

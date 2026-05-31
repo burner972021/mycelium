@@ -8,20 +8,30 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 ## Features 🌿
 
 - Real-time symbol graph in the sidebar
+- Workspace-wide scanning: every source file becomes a node with its symbols beneath it
 - Interactive, zoomable DAG layout
 - Heuristic project view
+- Colour-coded nodes, labels, and edges by symbol type, with a legend
+- Theme-aware (dynamic) graph colouring
+- Export the graph as a PNG image
+- Refresh / Fit / Export controls in the view toolbar (and command palette)
+
+
+## Usage 🚀
+
+Open the **Mycelium** view from the activity bar. With a folder open, the graph
+scans every source file in the workspace and groups each file's symbols beneath
+a file node; it rescans on save and when you switch editors. (With no folder
+open, it shows the symbols of the active file.) Use the toolbar to **Refresh**
+(rescan), **Fit** (recentre), or **Export PNG**. The same commands are
+available from the command palette (`Mycelium: …`).
 
 
 ## To-do ✅
 
-- Colour-coding of labels, nodes, and edges
-- Graph exportation
-
-
-## Issues ❓
-
-- Fix inline HTML (/src/views/graphview.ts, graphview.html)
-- Dynamic graph colouring
+- Edge inference between symbols (calls / references), not just containment
+- Filtering by symbol type
+- Configurable scan limit / include & exclude globs (currently caps at 200 files)
 
 
 ## Release Notes 📖

@@ -1,22 +1,71 @@
 import * as vscode from 'vscode';
 import { GraphStore } from '../graph/store';
 
-export async function extractSymbols(store: GraphStore, document: vscode.TextDocument) {
-  const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+// Source files we attempt to scan for the workspace-wide view. Everything else
+// (assets, lockfiles, binaries) is skipped so we don't open them needlessly.
+const SOURCE_GLOB =
+  '**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,c,h,cpp,hpp,cc,cs,go,rb,rs,php,swift,kt,kts,scala,vue,svelte}';
+const EXCLUDE_GLOB = '**/{node_modules,.git,dist,out,.vscode-test,bower_components}/**';
+const DEFAULT_MAX_FILES = 200;
+
+async function getDocumentSymbols(
+  uri: vscode.Uri
+): Promise<vscode.DocumentSymbol[] | undefined> {
+  return vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
     'vscode.executeDocumentSymbolProvider',
-    document.uri
+    uri
   );
+}
 
-  if (!symbols) return;
+function walk(
+  store: GraphStore,
+  fileId: string,
+  sym: vscode.DocumentSymbol,
+  parent: string
+) {
+  // Namespace the id by file so identically-named symbols in different files
+  // don't collapse into one node.
+  const id = `${fileId}#${sym.kind}:${sym.name}:${sym.range.start.line}`;
+  // Use the human-readable SymbolKind name (e.g. "Function", "Class") so the
+  // webview can colour-code nodes by type.
+  const type = vscode.SymbolKind[sym.kind] ?? 'Symbol';
+  store.addNode({ id, label: sym.name, type });
+  store.addEdge({ from: parent, to: id });
 
-  function walk(sym: vscode.DocumentSymbol, parent?: string) {
-    const id = `${sym.kind}:${sym.name}:${sym.range.start.line}`;
-    store.addNode({ id, label: sym.name, type: 'symbol' });
+  sym.children.forEach(c => walk(store, fileId, c, id));
+}
 
-    if (parent) store.addEdge({ from: parent, to: id });
-
-    sym.children.forEach(c => walk(c, id));
+/**
+ * Add a single file to the store as a "File" node with its symbols hung
+ * beneath it. Returns true if the file contributed any symbols.
+ */
+export async function extractFileSymbols(
+  store: GraphStore,
+  uri: vscode.Uri
+): Promise<boolean> {
+  const symbols = await getDocumentSymbols(uri);
+  if (!symbols || symbols.length === 0) {
+    return false;
   }
 
-  symbols.forEach(s => walk(s));
+  const fileId = `file:${uri.fsPath}`;
+  store.addNode({ id: fileId, label: vscode.workspace.asRelativePath(uri), type: 'File' });
+  symbols.forEach(s => walk(store, fileId, s, fileId));
+  return true;
+}
+
+/**
+ * Scan every source file in the workspace and build a forest of
+ * file -> symbol nodes.
+ */
+export async function extractWorkspaceSymbols(
+  store: GraphStore,
+  maxFiles = DEFAULT_MAX_FILES
+): Promise<{ scanned: number; total: number }> {
+  const uris = await vscode.workspace.findFiles(SOURCE_GLOB, EXCLUDE_GLOB);
+  const slice = uris.slice(0, maxFiles);
+  for (const uri of slice) {
+    await extractFileSymbols(store, uri);
+  }
+  return { scanned: slice.length, total: uris.length };
 }

@@ -1,84 +1,150 @@
 import * as vscode from 'vscode';
 import { GraphStore } from '../graph/store';
-import { extractSymbols } from '../extractors/symbols';
+import { extractFileSymbols, extractWorkspaceSymbols } from '../extractors/symbols';
+
+function getNonce(): string {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}
 
 export class MyceliumGraphView implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
   private _store = new GraphStore();
+  private _scanning = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
-  resolveWebviewView(view: vscode.WebviewView) {
+  async resolveWebviewView(view: vscode.WebviewView) {
     this._view = view;
 
-    // Enable scripts in the webview
     view.webview.options = {
-      enableScripts: true
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')],
     };
 
-    // Inline HTML
-    view.webview.html = `
-      <!DOCTYPE html>
-      <html lang="en">
-      <head>
-        <meta charset="UTF-8">
-        <title>Mycelium Graph</title>
-        <style>
-          html, body { width: 100%; height: 100%; margin: 0; }
-          #cy { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
-        </style>
-      </head>
-      <body>
-        <div id="cy"></div>
-        <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
-        <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
-        <script src="https://unpkg.com/cytoscape-dagre@2.3.0/cytoscape-dagre.js"></script>
-        <script>
-          const vscode = acquireVsCodeApi();
+    view.webview.html = await this.getHtml(view.webview);
 
-          const cy = cytoscape({
-            container: document.getElementById('cy'),
-            elements: [],
-            style: [
-              { selector: 'node', style: { 'label': 'data(label)', 'background-color': '#61bffc' } },
-              { selector: 'edge', style: { 'width': 2, 'line-color': '#ccc', 'target-arrow-color': '#ccc', 'target-arrow-shape': 'triangle' } }
-            ],
-            layout: { name: 'dagre', rankDir: 'TB' }
-          });
+    view.webview.onDidReceiveMessage(
+      async (msg) => {
+        switch (msg?.type) {
+          case 'ready':
+          case 'refresh':
+            await this.update();
+            break;
+          case 'export':
+            await this.saveExport(msg.data);
+            break;
+        }
+      },
+      undefined,
+      this.context.subscriptions
+    );
 
-          window.addEventListener('message', event => {
-            const msg = event.data;
-            if (msg.type === 'update') {
-              cy.elements().remove();
-              const nodes = msg.data.nodes.map(n => ({ data: { id: n.id, label: n.label } }));
-              const edges = msg.data.edges;
-              cy.add(nodes.concat(edges));
-              cy.layout({ name: 'dagre', rankDir: 'TB' }).run();
-            }
-          });
-        </script>
-      </body>
-      </html>
-    `;
+    // Keep the graph in sync: rescan on save and when the active editor
+    // changes. We avoid rescanning on every keystroke since a workspace scan
+    // is comparatively expensive.
+    this.context.subscriptions.push(
+      vscode.window.onDidChangeActiveTextEditor(() => this.update()),
+      vscode.workspace.onDidSaveTextDocument(() => this.update())
+    );
+  }
 
-    // Update function to send graph data to the webview
-    const update = async () => {
-      if (!this._view) return;
+  /** Re-run the symbol scan and push the new graph to the webview. */
+  refresh() {
+    return this.update();
+  }
 
-      this._store = new GraphStore();
-      const editor = vscode.window.activeTextEditor;
-      if (!editor) return;
+  /** Ask the webview to render and return a PNG of the current graph. */
+  exportGraph() {
+    if (!this._view) {
+      vscode.window.showWarningMessage('Mycelium: open the graph view first.');
+      return;
+    }
+    this._view.webview.postMessage({ type: 'doExport' });
+  }
 
-      await extractSymbols(this._store, editor.document);
+  private async update() {
+    if (!this._view || this._scanning) {
+      return;
+    }
+    this._scanning = true;
+    try {
+      const store = new GraphStore();
+      let note = '';
 
-      this._view.webview.postMessage({ type: 'update', data: this._store.toJSON() });
-    };
+      const folders = vscode.workspace.workspaceFolders;
+      if (folders && folders.length > 0) {
+        // Workspace open: scan every source file in the folder(s).
+        const { scanned, total } = await extractWorkspaceSymbols(store);
+        if (total > scanned) {
+          note = `showing first ${scanned} of ${total} files`;
+        }
+      } else {
+        // No workspace folder (a single loose file): scan the active editor.
+        const editor = vscode.window.activeTextEditor;
+        if (editor) {
+          await extractFileSymbols(store, editor.document.uri);
+        }
+      }
 
-    // Trigger updates when the active editor or document changes
-    vscode.window.onDidChangeActiveTextEditor(update);
-    vscode.workspace.onDidChangeTextDocument(update);
+      this._store = store;
+      this._view.webview.postMessage({ type: 'update', data: store.toJSON(), note });
+    } finally {
+      this._scanning = false;
+    }
+  }
 
-    // Initial update
-    update();
+  private async saveExport(dataUrl: string) {
+    const match = /^data:.*?;base64,(.*)$/s.exec(dataUrl ?? '');
+    if (!match) {
+      vscode.window.showErrorMessage('Mycelium: could not read the exported image data.');
+      return;
+    }
+    const bytes = Buffer.from(match[1], 'base64');
+
+    const target = await vscode.window.showSaveDialog({
+      title: 'Export Mycelium Graph',
+      filters: { Images: ['png'] },
+      saveLabel: 'Export',
+      defaultUri: vscode.Uri.file('mycelium-graph.png'),
+    });
+    if (!target) {
+      return;
+    }
+
+    await vscode.workspace.fs.writeFile(target, bytes);
+    vscode.window.showInformationMessage(`Mycelium: graph exported to ${target.fsPath}`);
+  }
+
+  private async getHtml(webview: vscode.Webview): Promise<string> {
+    const nonce = getNonce();
+    const scriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.js')
+    );
+    const styleUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.css')
+    );
+    const csp = [
+      `default-src 'none';`,
+      `img-src ${webview.cspSource} https: data:;`,
+      `script-src 'nonce-${nonce}' https://unpkg.com;`,
+      `style-src ${webview.cspSource} 'unsafe-inline';`,
+      `font-src ${webview.cspSource};`,
+    ].join(' ');
+
+    const templateUri = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.html');
+    const template = new TextDecoder().decode(
+      await vscode.workspace.fs.readFile(templateUri)
+    );
+
+    return template
+      .replace(/{{csp}}/g, csp)
+      .replace(/{{nonce}}/g, nonce)
+      .replace(/{{scriptUri}}/g, scriptUri.toString())
+      .replace(/{{styleUri}}/g, styleUri.toString());
   }
 }

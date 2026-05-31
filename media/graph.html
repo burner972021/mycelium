@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="{{csp}}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="{{styleUri}}" rel="stylesheet">
+  <title>Mycelium Graph</title>
+  <script nonce="{{nonce}}" src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+  <script nonce="{{nonce}}" src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+  <script nonce="{{nonce}}" src="https://unpkg.com/cytoscape-dagre@2.3.0/cytoscape-dagre.js"></script>
+</head>
+<body>
+  <div id="toolbar">
+    <button id="refresh" title="Rescan the active file">⟳ Refresh</button>
+    <button id="fit" title="Fit graph to view">⤢ Fit</button>
+    <button id="export" title="Export the graph as a PNG image">⭳ Export PNG</button>
+    <span id="status"></span>
+  </div>
+  <div id="legend"></div>
+  <div id="cy"></div>
+  <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
+</body>
+</html>

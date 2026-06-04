@@ -16,6 +16,8 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   private _store = new GraphStore();
   private _scanning = false;
   private _emptyRetries = 0;
+  private _updateTimer?: ReturnType<typeof setTimeout>;
+  private _rescanQueued = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -45,12 +47,23 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       this.context.subscriptions
     );
 
-    // Keep the graph in sync: rescan on save and when the active editor
-    // changes. We avoid rescanning on every keystroke since a workspace scan
-    // is comparatively expensive.
+    // Keep the graph in sync, debounced so bursts of saves coalesce into one
+    // scan. In workspace mode the whole-folder graph doesn't change when you
+    // merely switch tabs, so we only rescan on tab-switch for the single-file
+    // (no folder open) view — that avoids a costly full rescan per tab-switch.
     this.context.subscriptions.push(
-      vscode.window.onDidChangeActiveTextEditor(() => this.update()),
-      vscode.workspace.onDidSaveTextDocument(() => this.update())
+      vscode.window.onDidChangeActiveTextEditor(() => {
+        if (!vscode.workspace.workspaceFolders?.length) {
+          this.scheduleUpdate();
+        }
+      }),
+      vscode.workspace.onDidSaveTextDocument(() => this.scheduleUpdate()),
+      // Re-scan when the user changes any Mycelium setting.
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('mycelium')) {
+          this.scheduleUpdate();
+        }
+      })
     );
 
     // If the view becomes visible and we never managed to render anything
@@ -69,6 +82,17 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     return this.update();
   }
 
+  /** Coalesce frequent triggers (saves, tab-switches) into a single scan. */
+  private scheduleUpdate(delay = 350) {
+    if (this._updateTimer) {
+      clearTimeout(this._updateTimer);
+    }
+    this._updateTimer = setTimeout(() => {
+      this._updateTimer = undefined;
+      this.update();
+    }, delay);
+  }
+
   /** Ask the webview to render and return a PNG of the current graph. */
   exportGraph() {
     if (!this._view) {
@@ -79,12 +103,19 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   }
 
   private async update() {
-    if (!this._view || this._scanning) {
+    if (!this._view) {
+      return;
+    }
+    // A scan is already running; remember to run once more when it finishes so
+    // we don't drop the change that triggered this call.
+    if (this._scanning) {
+      this._rescanQueued = true;
       return;
     }
     this._scanning = true;
     let nodeCount = 0;
     let scanned = 0;
+    let hasFolder = false;
     try {
       const store = new GraphStore();
       let note = '';
@@ -92,7 +123,15 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       const folders = vscode.workspace.workspaceFolders;
       if (folders && folders.length > 0) {
         // Workspace open: scan every source file in the folder(s).
-        const result = await extractWorkspaceSymbols(store);
+        hasFolder = true;
+        const cfg = vscode.workspace.getConfiguration('mycelium');
+        const result = await extractWorkspaceSymbols(store, {
+          maxFiles: cfg.get<number>('maxFiles', 200),
+          include: cfg.get<string>('include', ''),
+          exclude: cfg.get<string>('exclude', ''),
+          inferReferences: cfg.get<boolean>('inferReferences', true),
+          maxRefSymbols: cfg.get<number>('maxRefSymbols', 400),
+        });
         scanned = result.scanned;
         if (result.total > result.scanned) {
           note = `showing first ${result.scanned} of ${result.total} files`;
@@ -108,9 +147,22 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       this._store = store;
       const data = store.toJSON();
       nodeCount = data.nodes.length;
-      this._view.webview.postMessage({ type: 'update', data, note });
+      // Tell the webview how to phrase an empty graph so it isn't just blank.
+      const empty = nodeCount === 0
+        ? hasFolder
+          ? scanned === 0
+            ? 'No source files found in this workspace.'
+            : 'No symbols found yet — language servers may still be starting.'
+          : 'Open a folder, or focus a file with symbols, to see its graph.'
+        : '';
+      this._view.webview.postMessage({ type: 'update', data, note, empty });
     } finally {
       this._scanning = false;
+      // Flush a queued rescan requested while we were busy.
+      if (this._rescanQueued) {
+        this._rescanQueued = false;
+        setTimeout(() => this.update(), 0);
+      }
     }
 
     // Language servers are usually cold on first open and return no symbols;

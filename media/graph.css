@@ -11,8 +11,14 @@ body {
   background: var(--vscode-editor-background);
 }
 
+body {
+  display: flex;
+  flex-direction: column;
+}
+
 #toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px;
@@ -33,6 +39,14 @@ body {
   background: var(--vscode-button-hoverBackground);
 }
 
+/* Toggle buttons (e.g. Refs) in their "off" state read as de-emphasised. */
+#toolbar button.off {
+  background: var(--vscode-button-secondaryBackground, transparent);
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
 #layoutLabel {
   display: inline-flex;
   align-items: center;
@@ -51,10 +65,17 @@ body {
 }
 
 #status {
-  margin-left: auto;
-  opacity: 0.75;
-  font-size: 0.85em;
-  text-align: right;
+  padding: 3px 8px;
+  opacity: 0.7;
+  font-size: 0.8em;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#status:empty {
+  display: none;
 }
 
 #legend {
@@ -120,7 +141,63 @@ body {
 
 #cy {
   width: 100%;
-  /* toolbar + legend take the top rows; leave the rest for the canvas */
-  height: calc(100vh - 78px);
+  /* fill whatever vertical space the toolbar/legend/status rows leave */
+  flex: 1 1 auto;
+  min-height: 0;
   display: block;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Centred message shown when the graph has no nodes. */
+#empty {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  transform: translate(-50%, -50%);
+  max-width: 80%;
+  text-align: center;
+  opacity: 0.6;
+  font-size: 0.9em;
+  pointer-events: none;
+}
+
+/* Floating details box shown while hovering a node or edge. */
+#tooltip {
+  position: fixed;
+  z-index: 10;
+  max-width: 320px;
+  padding: 5px 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  font-size: 0.82em;
+  line-height: 1.45;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+#tooltip .t-title {
+  font-weight: bold;
+}
+
+#tooltip .t-type {
+  opacity: 0.85;
+}
+
+#tooltip .t-meta {
+  opacity: 0.7;
+}
+
+#tooltip .t-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: baseline;
 }

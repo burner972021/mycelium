@@ -1,20 +1,34 @@
 {
   "name": "mycelium",
-  "displayName": "mycelium",
+  "displayName": "Mycelium",
   "publisher": "burner972021",
-  "description": "lightweight symbol tree/graph view manager for vscode",
-  "version": "0.1.0",
+  "description": "Live, interactive graph of your code's symbols and their relationships, across the whole workspace.",
+  "version": "0.9.0",
+  "license": "MIT",
+  "icon": "media/mycelium.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/burner972021/mycelium.git"
+  },
+  "bugs": {
+    "url": "https://github.com/burner972021/mycelium/issues"
+  },
+  "homepage": "https://github.com/burner972021/mycelium#readme",
+  "keywords": [
+    "graph",
+    "symbols",
+    "outline",
+    "visualization",
+    "dependencies"
+  ],
   "engines": {
     "vscode": "^1.107.1"
   },
   "categories": [
-    "Other"
+    "Visualization",
+    "Programming Languages"
   ],
-  "activationEvents": [
-    "onView:mycelium.graphView",
-    "onCommand:mycelium.refresh",
-    "onCommand:mycelium.export"
-  ],
+  "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -60,6 +74,38 @@
           "group": "navigation@2"
         }
       ]
+    },
+    "configuration": {
+      "title": "Mycelium",
+      "properties": {
+        "mycelium.maxFiles": {
+          "type": "number",
+          "default": 200,
+          "minimum": 1,
+          "markdownDescription": "Maximum number of source files to scan for the workspace graph. Lower this on very large repositories."
+        },
+        "mycelium.include": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Glob of files to include. Leave empty to use the built-in source-file glob (`**/*.{ts,js,py,go,rs,…}`)."
+        },
+        "mycelium.exclude": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Additional glob of files/folders to exclude, merged with the built-in excludes (`node_modules`, `.git`, `dist`, `out`, …)."
+        },
+        "mycelium.inferReferences": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Overlay inferred call/reference edges between symbols. Turning this off makes scans noticeably faster on large workspaces."
+        },
+        "mycelium.maxRefSymbols": {
+          "type": "number",
+          "default": 400,
+          "minimum": 0,
+          "markdownDescription": "Maximum number of symbols to run reference queries for. Caps the cost of reference inference; `0` disables it entirely."
+        }
+      }
     }
   },
   "scripts": {

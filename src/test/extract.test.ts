@@ -20,6 +20,35 @@ class StubSymbolProvider implements vscode.DocumentSymbolProvider {
   }
 }
 
+// For the reference pass: each ".ref" file has two functions, `caller` (lines
+// 0–1) and `callee` (lines 2–3). The reference provider reports that `callee`
+// is referenced from inside `caller`'s body, so we expect a caller -> callee
+// edge.
+class RefSymbolProvider implements vscode.DocumentSymbolProvider {
+  provideDocumentSymbols(): vscode.DocumentSymbol[] {
+    const caller = new vscode.DocumentSymbol(
+      'caller', '', vscode.SymbolKind.Function,
+      new vscode.Range(0, 0, 1, 0), new vscode.Range(0, 0, 0, 6)
+    );
+    const callee = new vscode.DocumentSymbol(
+      'callee', '', vscode.SymbolKind.Function,
+      new vscode.Range(2, 0, 3, 0), new vscode.Range(2, 0, 2, 6)
+    );
+    return [caller, callee];
+  }
+}
+
+class RefReferenceProvider implements vscode.ReferenceProvider {
+  provideReferences(document: vscode.TextDocument, position: vscode.Position): vscode.Location[] {
+    // Only `callee` (declared on line 2) has an inbound reference, located
+    // inside `caller`'s body on line 0.
+    if (position.line === 2) {
+      return [new vscode.Location(document.uri, new vscode.Position(0, 3))];
+    }
+    return [];
+  }
+}
+
 function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'mycelium-test-'));
 }
@@ -175,5 +204,66 @@ suite('Symbol extraction', function () {
 
     assert.strictEqual(store.toJSON().nodes.length, 0);
     assert.ok(result.total <= 1);
+  });
+
+  test('does not infer reference edges unless asked', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'a.sym');
+    writeSym(file);
+
+    const store = new GraphStore();
+    await extractFromFiles(store, [vscode.Uri.file(file)]);
+
+    const kinds = new Set(store.toJSON().edges.map((e) => e.data.kind));
+    assert.ok(!kinds.has('ref'), 'reference inference should be off by default');
+    assert.ok(kinds.has('contains'), 'containment edges should still be present');
+  });
+});
+
+suite('Reference inference', function () {
+  this.timeout(30000);
+
+  let symReg: vscode.Disposable;
+  let refReg: vscode.Disposable;
+
+  suiteSetup(() => {
+    const selector = { scheme: 'file', pattern: '**/*.ref' };
+    symReg = vscode.languages.registerDocumentSymbolProvider(selector, new RefSymbolProvider());
+    refReg = vscode.languages.registerReferenceProvider(selector, new RefReferenceProvider());
+  });
+
+  suiteTeardown(() => {
+    symReg.dispose();
+    refReg.dispose();
+  });
+
+  test('draws a caller -> callee edge from inferred references', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'a.ref');
+    fs.writeFileSync(file, 'caller\n\ncallee\n');
+
+    const store = new GraphStore();
+    await extractFromFiles(store, [vscode.Uri.file(file)], 200, { inferReferences: true });
+
+    const json = store.toJSON();
+    const byId = new Map(json.nodes.map((n) => [n.data.id, n.data.label]));
+    const refEdges = json.edges.filter((e) => e.data.kind === 'ref');
+
+    assert.strictEqual(refEdges.length, 1, 'expected exactly one inferred reference edge');
+    const edge = refEdges[0];
+    assert.strictEqual(byId.get(edge.data.source), 'caller', 'edge should originate at caller');
+    assert.strictEqual(byId.get(edge.data.target), 'callee', 'edge should point at callee');
+  });
+
+  test('skips a symbol referencing itself (no self-loop)', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'a.ref');
+    fs.writeFileSync(file, 'caller\n\ncallee\n');
+
+    const store = new GraphStore();
+    await extractFromFiles(store, [vscode.Uri.file(file)], 200, { inferReferences: true });
+
+    const selfLoops = store.toJSON().edges.filter((e) => e.data.source === e.data.target);
+    assert.strictEqual(selfLoops.length, 0);
   });
 });

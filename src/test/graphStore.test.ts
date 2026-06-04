@@ -19,7 +19,12 @@ suite('GraphStore', () => {
 
     const json = store.toJSON();
     assert.strictEqual(json.edges.length, 1);
-    assert.deepStrictEqual(json.edges[0].data, { id: 'a_b', source: 'a', target: 'b' });
+    assert.deepStrictEqual(json.edges[0].data, {
+      id: 'a_b',
+      source: 'a',
+      target: 'b',
+      kind: 'contains',
+    });
   });
 
   test('addNode de-duplicates by id', () => {

@@ -25,11 +25,14 @@
         <option value="TB">Tree ↓</option>
       </select>
     </label>
+    <button id="toggleRefs" title="Show / hide inferred reference (call/usage) edges">⇄ Refs</button>
     <button id="export" title="Export the graph as a PNG image">⭳ Export PNG</button>
-    <span id="status"></span>
   </div>
   <div id="legend"></div>
+  <div id="status"></div>
   <div id="cy"></div>
+  <div id="empty" class="hidden"></div>
+  <div id="tooltip" class="hidden"></div>
   <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
 </body>
 </html>

@@ -4,6 +4,30 @@ All notable changes to Mycelium will be documented in this file.
 
 Reference: [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.9.0] - 2026-06-05
+
+Public beta ahead of a 1.0 stable release.
+
+### Added
+- Inferred reference edges: dashed call/usage links between symbols, layered on
+  the containment tree, with a **⇄ Refs** toolbar toggle.
+- Hover tooltips showing a node's type / file / line / connection count, and an
+  edge's direction and kind.
+- Settings: `mycelium.maxFiles`, `mycelium.include`, `mycelium.exclude`,
+  `mycelium.inferReferences`, `mycelium.maxRefSymbols`.
+- Empty-state message instead of a blank canvas when there's nothing to show.
+- MIT `LICENSE`, plus `repository` / `bugs` / `icon` / keyword metadata for the
+  Marketplace; a GitHub Actions CI workflow (type-check, lint, build, test).
+
+### Changed
+- Faster updates: workspace rescans are debounced and no longer re-run on every
+  editor tab-switch (only on save / settings change / manual refresh).
+- Disconnected (edge-less) symbols are gathered into a compact cluster below the
+  graph instead of fcose's stray grid; looser default spacing for the Spread
+  layout.
+- Node / edge counts moved out of the toolbar to their own row so the toolbar
+  stays single-line in a narrow panel.
+
 ## [0.1.0] - 2026-05-31
 
 First tagged release.

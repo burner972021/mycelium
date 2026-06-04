@@ -21,7 +21,8 @@ export class GraphStore {
         data: {
           id: `${e.from}_${e.to}`,  // unique edge ID
           source: e.from,
-          target: e.to
+          target: e.to,
+          kind: e.kind ?? 'contains'
         }
       }))
     };

@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
+import { Explainer, ExplainRequest, parseExplainRequest } from '../ai/explain';
 import { GraphStore } from '../graph/store';
-import { extractFileSymbols, extractWorkspaceSymbols } from '../extractors/symbols';
+import { graphSignature, nextWarmupDelay } from '../graph/refresh';
+import { openSource } from '../navigation';
+import { extractFileSymbols, extractWorkspaceSymbols, fileOnlyGraph } from '../extractors/symbols';
 
 function getNonce(): string {
   let text = '';
@@ -15,9 +18,16 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
   private _store = new GraphStore();
   private _scanning = false;
-  private _emptyRetries = 0;
+  private _warmupAttempt = 0;
+  private _warmedUp = false;
+  private _retryTimer?: ReturnType<typeof setTimeout>;
+  // What the webview last drew; undefined forces the next scan to be sent.
+  private _signature?: string;
   private _updateTimer?: ReturnType<typeof setTimeout>;
   private _rescanQueued = false;
+  private _version = 0;
+  private _explainer = new Explainer();
+  private _explaining?: vscode.CancellationTokenSource;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -36,10 +46,23 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
         switch (msg?.type) {
           case 'ready':
           case 'refresh':
-            await this.update();
+            await this.refresh();
             break;
           case 'export':
             await this.saveExport(msg.data);
+            break;
+          case 'explain': {
+            const request = parseExplainRequest(msg);
+            if (request) {
+              await this.explain(request);
+            }
+            break;
+          }
+          case 'openSource':
+            await openSource(this._store, msg.id);
+            break;
+          case 'explainCancel':
+            this.cancelExplain();
             break;
         }
       },
@@ -66,19 +89,52 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       })
     );
 
+    view.onDidDispose(() => {
+      this.cancelExplain();
+      clearTimeout(this._retryTimer);
+    });
+
     // If the view becomes visible and we never managed to render anything
     // (e.g. it was opened before the workspace finished loading), scan again.
     view.onDidChangeVisibility(() => {
       if (view.visible && this._store.toJSON().nodes.length === 0) {
-        this._emptyRetries = 0;
-        this.update();
+        this.refresh();
       }
     });
   }
 
+  /** Stream an explanation of the focused neighbourhood to the webview. */
+  private async explain(request: ExplainRequest) {
+    this.cancelExplain();
+    const source = new vscode.CancellationTokenSource();
+    this._explaining = source;
+    try {
+      await this._explainer.explain(
+        this._store,
+        this._version,
+        request,
+        (message) => this._view?.webview.postMessage(message),
+        source.token
+      );
+    } finally {
+      if (this._explaining === source) {
+        this._explaining = undefined;
+      }
+      source.dispose();
+    }
+  }
+
+  private cancelExplain() {
+    this._explaining?.cancel();
+    this._explaining = undefined;
+  }
+
   /** Re-run the symbol scan and push the new graph to the webview. */
   refresh() {
-    this._emptyRetries = 0;
+    // The webview is waiting for a reply, so send the graph even if unchanged.
+    this._signature = undefined;
+    this._warmupAttempt = 0;
+    this._warmedUp = false;
     return this.update();
   }
 
@@ -102,6 +158,27 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     this._view.webview.postMessage({ type: 'doExport' });
   }
 
+  /**
+   * Send the graph if it differs from what's drawn, and say whether it did.
+   * `loading` marks a stand-in graph that has no symbols yet.
+   */
+  private post(store: GraphStore, note: string, empty: string, loading = false): boolean {
+    const data = store.toJSON();
+    // Redrawing costs a layout and resets focus, so only do it for a change.
+    const signature = graphSignature(data, note, empty, String(loading));
+    if (signature === this._signature) {
+      return false;
+    }
+    this._signature = signature;
+    this.cancelExplain();
+    this._view?.webview.postMessage({ type: 'update', data, note, empty, loading });
+    return true;
+  }
+
+  private postFilesOnly(files: vscode.Uri[]) {
+    this.post(fileOnlyGraph(files), 'waiting for the language server…', '', true);
+  }
+
   private async update() {
     if (!this._view) {
       return;
@@ -114,8 +191,12 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     }
     this._scanning = true;
     let nodeCount = 0;
+    let changed = false;
     let scanned = 0;
     let hasFolder = false;
+    let files: vscode.Uri[] = [];
+    // Nothing with symbols has been shown yet.
+    const firstLoad = this._store.nodes.size === 0;
     try {
       const store = new GraphStore();
       let note = '';
@@ -131,6 +212,13 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
           exclude: cfg.get<string>('exclude', ''),
           inferReferences: cfg.get<boolean>('inferReferences', true),
           maxRefSymbols: cfg.get<number>('maxRefSymbols', 400),
+          onFiles: (uris) => {
+            files = uris;
+            // Show something straight away; symbols can take seconds.
+            if (firstLoad && !this._warmedUp && this._warmupAttempt === 0 && uris.length) {
+              this.postFilesOnly(uris);
+            }
+          },
         });
         scanned = result.scanned;
         if (result.total > result.scanned) {
@@ -144,18 +232,30 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
         }
       }
 
+      // Always keep the newest scan: line ranges and source can differ even when
+      // the drawn graph doesn't, so cached explanations are dropped too.
       this._store = store;
-      const data = store.toJSON();
-      nodeCount = data.nodes.length;
-      // Tell the webview how to phrase an empty graph so it isn't just blank.
-      const empty = nodeCount === 0
-        ? hasFolder
-          ? scanned === 0
-            ? 'No source files found in this workspace.'
-            : 'No symbols found yet — language servers may still be starting.'
-          : 'Open a folder, or focus a file with symbols, to see its graph.'
-        : '';
-      this._view.webview.postMessage({ type: 'update', data, note, empty });
+      this._version++;
+      nodeCount = store.nodes.size;
+      // No symbols yet, but more retries to come: keep showing the files.
+      const waiting =
+        nodeCount === 0 &&
+        files.length > 0 &&
+        !this._warmedUp &&
+        nextWarmupDelay(this._warmupAttempt, 0, true) !== undefined;
+      if (waiting) {
+        this.postFilesOnly(files);
+      } else {
+        // Tell the webview how to phrase an empty graph so it isn't just blank.
+        const empty = nodeCount === 0
+          ? hasFolder
+            ? scanned === 0
+              ? 'No source files found in this workspace.'
+              : 'No symbols found yet — language servers may still be starting.'
+            : 'Open a folder, or focus a file with symbols, to see its graph.'
+          : '';
+        changed = this.post(store, note, empty);
+      }
     } finally {
       this._scanning = false;
       // Flush a queued rescan requested while we were busy.
@@ -165,13 +265,17 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       }
     }
 
-    // Language servers are usually cold on first open and return no symbols;
-    // retry a few times so the graph appears without a manual refresh.
-    if (nodeCount === 0 && scanned > 0 && this._emptyRetries < 5) {
-      this._emptyRetries++;
-      setTimeout(() => this.update(), 1000);
-    } else if (nodeCount > 0) {
-      this._emptyRetries = 0;
+    // Language servers are usually cold on first open; scan again until the graph
+    // settles, so it appears (and completes) without a manual refresh.
+    if (!this._warmedUp && scanned > 0) {
+      const delay = nextWarmupDelay(this._warmupAttempt, nodeCount, changed);
+      clearTimeout(this._retryTimer);
+      if (delay === undefined) {
+        this._warmedUp = true;
+      } else {
+        this._warmupAttempt++;
+        this._retryTimer = setTimeout(() => this.update(), delay);
+      }
     }
   }
 

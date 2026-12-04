@@ -201,3 +201,58 @@ body {
   margin-right: 5px;
   vertical-align: baseline;
 }
+
+#toolbar button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Explanation panel below the graph. */
+#explainPanel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 40%;
+  min-height: 0;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+#explainPanel header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+#explainTitle {
+  flex: 1;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explainPanel button {
+  cursor: pointer;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+#explainNotes {
+  padding: 0 8px;
+  font-size: 0.8em;
+  opacity: 0.7;
+  white-space: pre-wrap;
+}
+
+#explainText {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

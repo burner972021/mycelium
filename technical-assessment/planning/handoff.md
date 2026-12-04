@@ -77,8 +77,8 @@
 1. Reload the F5 window, Explain `Graph` again, then `bfs` and `run_analysis`. Check each
    claim against the code.
 2. Check first open and saving a file by eye.
-3. Commit in small steps. Include `dist/extension.js` only in the last one. Decide whether
-   the `.vscode/` changes belong.
-4. Push the commits and the `pre-assessment` tag, or the README diff link will not resolve.
+3. Decide whether the uncommitted `.vscode/` changes belong.
+4. Merge `feature/explain` into `main`, then push it with the `pre-assessment` tag, or the
+   README diff link will not resolve.
 5. Later: symbols first then references, rescan only changed files, a file-level view that
    expands on click, keeping focus across redraws.

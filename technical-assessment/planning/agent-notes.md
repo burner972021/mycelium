@@ -62,3 +62,9 @@
 - **What went wrong:** the agent's `defang()` held a literal zero-width space where it
   meant the `\u200b` escape, which a reviewer could not see. A later edit failed to match.
 - **Fix:** replaced it with the escape and checked `src/` and `media/` for others.
+
+## 2026-12-04: Commits ran after a failed edit
+- **What went wrong:** a script updating the handoff failed partway, and the agent had not
+  chained the commit commands to it, so they ran with stale documents. This repeats the
+  lesson of the first note.
+- **Fix:** checked what had landed and added the rest in a follow-up commit.

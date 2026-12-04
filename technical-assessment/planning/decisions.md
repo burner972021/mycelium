@@ -143,3 +143,9 @@ Entries marked *proposed* wait for approval of `plan.md`.
   the webview cannot name a path.
 - **Cost:** the cursor goes to the first line of the symbol's range, which may be a
   decorator or comment rather than the name.
+
+## 2026-12-04: Commits split by layer, after the fact
+- **Why:** the user asked to hold commits while the work was in progress, so the planned
+  one-commit-per-task history was not kept.
+- **Choice:** group by layer (scanner, AI modules, helpers, UI, docs) so each commit builds.
+- **Cost:** the history does not show the order the work happened in; this log does.

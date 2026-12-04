@@ -3,7 +3,7 @@
   "displayName": "Mycelium",
   "publisher": "burner972021",
   "description": "Live, interactive graph of your code's symbols and their relationships, across the whole workspace.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "license": "MIT",
   "icon": "media/mycelium.png",
   "repository": {

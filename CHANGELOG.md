@@ -4,6 +4,31 @@ All notable changes to Mycelium will be documented in this file.
 
 Reference: [Keep a Changelog](http://keepachangelog.com/).
 
+## [0.10.0] - Unreleased
+
+### Added
+- **✦ Explain**: streams a language model's explanation of the focused node's
+  neighbourhood into a panel, with Stop, a notice when context was trimmed, and
+  per-graph-version caching. Uses the VS Code Language Model API. Sends the
+  focused node, its immediate neighbours and a short codebase overview.
+- **↗ Go to source**: opens the focused node's file at its first line.
+
+### Changed
+- Only files, classes and functions are shown at first; other types are opt-in
+  from the legend.
+- Scans skip `vendor/` folders and minified `*.min.js` files, which swamped the
+  graph and made layout slow.
+- Fitted views use the panel better: a tighter Spread layout oriented to the
+  panel's shape, with larger nodes and visible labels up to 200 visible nodes.
+- File nodes appear immediately while the language server starts.
+- Fitting a few nodes no longer blows them up to fill the panel.
+- On first open, rescans start sooner and continue until the graph stops changing.
+- A rescan that leaves the graph unchanged no longer redraws it or resets focus.
+
+### Fixed
+- A cold language server could leave a partial graph on screen.
+- Reference edges and symlinked paths could differ between scans of unchanged files.
+
 ## [0.9.0] - 2026-06-05
 
 Public beta ahead of a 1.0 stable release.

@@ -15,3 +15,9 @@ export interface GraphEdge {
   to: string;
   kind?: EdgeKind;
 }
+
+/** Zero-based, inclusive line range of a node's source. */
+export interface LineSpan {
+  startLine: number;
+  endLine: number;
+}

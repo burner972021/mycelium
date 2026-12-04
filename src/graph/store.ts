@@ -1,8 +1,16 @@
-import { GraphNode, GraphEdge } from './model';
+import type * as vscode from 'vscode';
+import { GraphNode, GraphEdge, LineSpan } from './model';
+
+/** Where a node's source lives. Kept in the extension host only. */
+export interface NodeLocation extends LineSpan {
+  uri: vscode.Uri;
+}
 
 export class GraphStore {
   nodes = new Map<string, GraphNode>();
   edges: GraphEdge[] = [];
+  // Deliberately separate from `nodes` so toJSON() can't leak it to the webview.
+  locations = new Map<string, NodeLocation>();
 
   addNode(node: GraphNode) {
     this.nodes.set(node.id, node);

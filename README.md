@@ -57,7 +57,8 @@ Planning notes are in [`technical-assessment/planning/`](technical-assessment/pl
 2. Make a model available: sign in to GitHub Copilot, or add one under
    **Chat: Manage Language Models**.
 3. Open the Mycelium view, click a node, then click **✦ Explain**. Approve the
-   permission prompt the first time.
+   permission prompt the first time. To ask about one relationship, click a line
+   and then **✦ Explain link**: only the two symbols it joins are sent.
 
 **What is sent, and when:** nothing until you click Explain. Then the focused
 node, its immediate neighbours, their edges and source snippets go to the

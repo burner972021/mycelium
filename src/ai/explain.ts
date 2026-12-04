@@ -9,6 +9,8 @@ import { Subgraph, collectSubgraph } from './subgraph';
 export interface ExplainRequest {
   requestId: number;
   focusId: string;
+  /** Present when explaining the edge from `focusId` to this node. */
+  edgeTo?: string;
   hiddenTypes: string[];
   showRefs: boolean;
 }
@@ -38,13 +40,14 @@ export function parseExplainRequest(msg: unknown): ExplainRequest | undefined {
     typeof m?.requestId !== 'number' ||
     typeof m.focusId !== 'string' ||
     typeof m.showRefs !== 'boolean' ||
+    (m.edgeTo !== undefined && typeof m.edgeTo !== 'string') ||
     !Array.isArray(m.hiddenTypes) ||
     !m.hiddenTypes.every((t) => typeof t === 'string')
   ) {
     return undefined;
   }
-  const { requestId, focusId, hiddenTypes, showRefs } = m;
-  return { requestId, focusId, hiddenTypes, showRefs };
+  const { requestId, focusId, edgeTo, hiddenTypes, showRefs } = m;
+  return { requestId, focusId, ...(edgeTo === undefined ? {} : { edgeTo }), hiddenTypes, showRefs };
 }
 
 /** `asRelativePath` returns absolute paths outside the workspace; don't send those. */
@@ -185,6 +188,7 @@ export class Explainer {
       }
       const key = JSON.stringify([
         request.focusId,
+        request.edgeTo ?? null,
         [...request.hiddenTypes].sort(),
         request.showRefs,
       ]);
@@ -202,11 +206,12 @@ export class Explainer {
         edges: store.edges,
         spans: store.locations,
         focusId: request.focusId,
+        edgeTo: request.edgeTo,
         hiddenTypes: new Set(request.hiddenTypes),
         showRefs: request.showRefs,
       });
       if (!graph) {
-        fail('The graph has changed. Click a node to focus it again.');
+        fail('The graph has changed. Select the node or link again.');
         return;
       }
       graph.nodes = graph.nodes.map((n) => ({ ...n, label: safeLabel(n.label) }));
@@ -226,7 +231,7 @@ export class Explainer {
         store.edges,
         await readReadme(store.locations.get(request.focusId)?.uri)
       );
-      const prompt = buildPrompt(graph, snippets, this.budget, overview);
+      const prompt = buildPrompt(graph, snippets, this.budget, overview, request.edgeTo);
       const notes: string[] = [];
       if (prompt.truncated || prompt.dropped) {
         notes.push(

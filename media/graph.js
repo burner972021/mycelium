@@ -101,7 +101,9 @@
   let explaining = false;
   // True while the graph is only a stand-in of files, with no symbols to explain.
   let loading = false;
-  // The node the panel is about, or null when the panel is closed.
+  // The edge chosen by clicking it, as { id, from, to, label }.
+  let pickedEdge = null;
+  // The node or edge the panel is about, or null when the panel is closed.
   let explainedId = null;
 
   function addNote(text) {
@@ -111,7 +113,34 @@
   function setExplaining(value) {
     explaining = value;
     explainStop.classList.toggle('hidden', !value);
-    explainBtn.disabled = value || loading || !focusId;
+    updateButtons();
+  }
+
+  function updateButtons() {
+    explainBtn.disabled = explaining || loading || !(focusId || pickedEdge);
+    explainBtn.textContent = pickedEdge ? '✦ Explain link' : '✦ Explain';
+    // The stand-in graph shown while loading has no recorded locations.
+    sourceBtn.disabled = loading || !focusId;
+  }
+
+  function pickEdge(edge) {
+    const name = (id) => (nodeIndex.get(id) || {}).label || id;
+    const from = edge.data('source');
+    const to = edge.data('target');
+    if (`edge:${edge.id()}` !== explainedId) {
+      stopExplain('Stopped: another link was selected.');
+    }
+    clearPickedEdge();
+    pickedEdge = { id: edge.id(), from, to, label: `${name(from)} → ${name(to)}` };
+    edge.addClass('picked');
+    refreshStatus();
+  }
+
+  function clearPickedEdge() {
+    if (pickedEdge && cy) {
+      cy.getElementById(pickedEdge.id).removeClass('picked');
+    }
+    pickedEdge = null;
   }
 
   function stopExplain(reason) {
@@ -133,11 +162,12 @@
   }
 
   function startExplain() {
-    if (!focusId || loading) {
+    const edge = pickedEdge;
+    if (!(focusId || edge) || loading) {
       return;
     }
-    explainedId = focusId;
-    explainTitle.textContent = `Explain: ${focusLabel}`;
+    explainedId = edge ? `edge:${edge.id}` : focusId;
+    explainTitle.textContent = `Explain: ${edge ? edge.label : focusLabel}`;
     explainNotes.textContent = '';
     explainText.textContent = 'Asking the model…';
     explainText.dataset.waiting = 'true';
@@ -146,7 +176,8 @@
     vscode.postMessage({
       type: 'explain',
       requestId: ++requestId,
-      focusId,
+      focusId: edge ? edge.from : focusId,
+      edgeTo: edge ? edge.to : undefined,
       hiddenTypes: Array.from(disabledTypes),
       showRefs,
     });
@@ -262,6 +293,17 @@
           'target-arrow-shape': 'vee',
           opacity: 0.5,
           'curve-style': 'bezier',
+        },
+      },
+      {
+        // the edge selected for explanation
+        selector: 'edge.picked',
+        style: {
+          width: 3,
+          opacity: 1,
+          'line-color': rootStyles.getPropertyValue('--vscode-focusBorder').trim() || '#4a9eff',
+          'target-arrow-color':
+            rootStyles.getPropertyValue('--vscode-focusBorder').trim() || '#4a9eff',
         },
       },
       // hidden by the type filter or by the drill-down focus
@@ -461,6 +503,7 @@
   }
 
   function focusOn(node) {
+    clearPickedEdge();
     if (node.id() !== explainedId) {
       stopExplain('Stopped: focus moved to another node.');
     }
@@ -470,6 +513,11 @@
   }
 
   function resetFocus() {
+    if (pickedEdge) {
+      stopExplain('Stopped: the selection was cleared.');
+      clearPickedEdge();
+      refreshStatus();
+    }
     if (!focusId) {
       return;
     }
@@ -480,9 +528,11 @@
   }
 
   function refreshStatus() {
-    explainBtn.disabled = explaining || loading || !focusId;
-    // The stand-in graph shown while loading has no recorded locations.
-    sourceBtn.disabled = loading || !focusId;
+    // A filter can hide the selected edge.
+    if (pickedEdge && !cy.getElementById(pickedEdge.id).visible()) {
+      clearPickedEdge();
+    }
+    updateButtons();
     const total = (fullGraph.nodes || []).length;
     const visible = cy ? cy.nodes(':visible').length : total;
     const edges = cy ? cy.edges(':visible').length : (fullGraph.edges || []).length;
@@ -492,7 +542,9 @@
     if (refTotal > 0) {
       parts.push(showRefs ? `${refTotal} refs` : `${refTotal} refs hidden`);
     }
-    if (focusLabel) {
+    if (pickedEdge) {
+      parts.push(`link: ${pickedEdge.label}`);
+    } else if (focusLabel) {
       parts.push(`focused: ${focusLabel} (tap background to reset)`);
     } else if (disabledTypes.size > 0) {
       parts.push(`${disabledTypes.size} type${disabledTypes.size > 1 ? 's' : ''} hidden — “All” to show`);
@@ -642,6 +694,7 @@
     lastNote = note || '';
     focusId = null;
     focusLabel = null;
+    pickedEdge = null;
     if (explainedId) {
       stopExplain('Stopped: the graph was rescanned.');
       addNote('This text describes the graph before the latest rescan.');
@@ -673,6 +726,7 @@
     // Drill-down: tap a node to focus on it + its 2-degree neighbourhood;
     // tap the empty background to zoom back out.
     cy.on('tap', 'node', (evt) => focusOn(evt.target));
+    cy.on('tap', 'edge', (evt) => pickEdge(evt.target));
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
         resetFocus();

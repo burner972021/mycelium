@@ -14,6 +14,8 @@ export interface SubgraphInput {
   edges: GraphEdge[];
   spans: Map<string, LineSpan>;
   focusId: string;
+  /** Set to explain only the edge from `focusId` to this node. */
+  edgeTo?: string;
   hiddenTypes: Set<string>;
   showRefs: boolean;
 }
@@ -41,7 +43,7 @@ export interface Subgraph {
  * are removed afterwards. Returns undefined if the focus node isn't visible.
  */
 export function collectSubgraph(input: SubgraphInput): Subgraph | undefined {
-  const { nodes, edges, spans, focusId, hiddenTypes, showRefs } = input;
+  const { nodes, edges, spans, focusId, edgeTo, hiddenTypes, showRefs } = input;
   const focus = nodes.get(focusId);
   if (!focus || hiddenTypes.has(focus.type)) {
     return undefined;
@@ -80,8 +82,21 @@ export function collectSubgraph(input: SubgraphInput): Subgraph | undefined {
     frontier = next;
   }
 
+  if (edgeTo !== undefined) {
+    const target = nodes.get(edgeTo);
+    const drawn = edges.some(
+      (e) => e.from === focusId && e.to === edgeTo && (showRefs || e.kind !== 'ref')
+    );
+    if (!target || hiddenTypes.has(target.type) || !drawn) {
+      return undefined;
+    }
+  }
+
   const picked: SubgraphNode[] = [];
   for (const [id, hops] of distance) {
+    if (edgeTo !== undefined && id !== focusId && id !== edgeTo) {
+      continue;
+    }
     const node = nodes.get(id);
     if (!node || hiddenTypes.has(node.type)) {
       continue;

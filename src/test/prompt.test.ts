@@ -101,6 +101,18 @@ suite('Prompt budget', () => {
     assert.ok(!none.text.includes('OVERVIEW'));
   });
 
+  test('a link prompt keeps both ends and asks about the relationship', () => {
+    const link: Subgraph = { nodes: [focus, near], edges: [graph.edges[0]], cycles: [] };
+    const built = buildPrompt(link, snippets(1_000), budget({ totalChars: 900 }), '', near.id);
+    assert.strictEqual(built.dropped, 0);
+    assert.ok(built.text.length <= 900);
+
+    const full = buildPrompt(link, snippets(3), budget({}), '', near.id).text;
+    assert.ok(full.includes('one relationship'));
+    assert.ok(full.includes('focus (FROM)'));
+    assert.ok(full.includes('near (TO)'));
+  });
+
   test('says when the focus node has no connections', () => {
     const lonely: Subgraph = { nodes: [focus], edges: [], cycles: [] };
     assert.ok(buildPrompt(lonely, new Map()).text.includes('no visible connections'));

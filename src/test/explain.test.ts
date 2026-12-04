@@ -105,6 +105,23 @@ suite('Explain', () => {
     assert.strictEqual(prompt.split('<source ').length, 3, 'parent and long child only');
   });
 
+  test('explains a link, cached apart from its node', async () => {
+    const store = makeStore();
+    store.addNode({ id: 'g', label: 'other', type: 'Function' });
+    store.addEdge({ from: 'f', to: 'g', kind: 'ref' });
+    const fake = fakeModel(async function* () {
+      yield 'ok';
+    });
+    const explainer = new Explainer(fake.select);
+    await run(explainer, store);
+    await explainer.explain(
+      store, 1, { ...request, edgeTo: 'g' }, () => {}, new vscode.CancellationTokenSource().token
+    );
+    assert.strictEqual(fake.prompts.length, 2);
+    assert.ok(fake.prompts[1].includes('other (TO, 1 inbound refs)'));
+    assert.strictEqual(parseExplainRequest({ ...request, edgeTo: 5 }), undefined);
+  });
+
   test('caches per graph version', async () => {
     const fake = fakeModel(async function* () {
       yield 'ok';

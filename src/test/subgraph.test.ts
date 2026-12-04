@@ -77,6 +77,23 @@ suite('Subgraph collection', () => {
     assert.deepStrictEqual(ids(collectSubgraph(input(['a', 'b'], []))), ['a']);
   });
 
+  test('for a link, takes only its two ends', () => {
+    const edges: [string, string][] = [['a', 'b'], ['b', 'a'], ['a', 'c']];
+    const graph = collectSubgraph(input(['a', 'b', 'c'], edges, { edgeTo: 'b' }));
+    assert.deepStrictEqual(ids(graph), ['a', 'b']);
+    assert.strictEqual(graph!.edges.length, 2);
+    assert.strictEqual(graph!.cycles.length, 1);
+  });
+
+  test('rejects a link that is not drawn', () => {
+    const base: [string, string][] = [['a', 'b']];
+    assert.strictEqual(collectSubgraph(input(['a', 'b', 'c'], base, { edgeTo: 'c' })), undefined);
+    assert.strictEqual(
+      collectSubgraph(input(['a', 'b'], base, { edgeTo: 'b', showRefs: false })),
+      undefined
+    );
+  });
+
   test('returns undefined for a missing or hidden focus node', () => {
     assert.strictEqual(collectSubgraph(input(['a'], [], { focusId: 'gone' })), undefined);
     assert.strictEqual(

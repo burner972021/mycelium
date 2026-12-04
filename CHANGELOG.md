@@ -11,6 +11,7 @@ Reference: [Keep a Changelog](http://keepachangelog.com/).
   neighbourhood into a panel, with Stop, a notice when context was trimmed, and
   per-graph-version caching. Uses the VS Code Language Model API. Sends the
   focused node, its immediate neighbours and a short codebase overview.
+- **✦ Explain link**: click an edge to have that one relationship explained.
 - **↗ Go to source**: opens the focused node's file at its first line.
 
 ### Changed

@@ -49,7 +49,6 @@ pan.
 
 Added for a take-home assessment, on top of v0.9.0. Changes:
 [`pre-assessment...main`](https://github.com/burner972021/mycelium/compare/pre-assessment...main).
-Planning notes are in [`technical-assessment/planning/`](technical-assessment/planning/).
 [`tests/`](tests/) is a small Python project for trying Explain by hand.
 
 **Run it**

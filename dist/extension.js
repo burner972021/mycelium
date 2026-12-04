@@ -790,6 +790,9 @@ var MyceliumGraphView = class {
             }
             break;
           }
+          case "focus":
+            this.setFocused(msg.focused === true);
+            break;
           case "openSource":
             await openSource(this._store, msg.id);
             break;
@@ -816,10 +819,14 @@ var MyceliumGraphView = class {
       })
     );
     view.onDidDispose(() => {
+      this.setFocused(false);
       this.cancelExplain();
       clearTimeout(this._retryTimer);
     });
     view.onDidChangeVisibility(() => {
+      if (!view.visible) {
+        this.setFocused(false);
+      }
       if (view.visible && this._store.toJSON().nodes.length === 0) {
         this.refresh();
       }
@@ -865,6 +872,15 @@ var MyceliumGraphView = class {
       this._updateTimer = void 0;
       this.update();
     }, delay);
+  }
+  /** Drives the `when` clause of the search keybinding in package.json. */
+  setFocused(focused) {
+    vscode4.commands.executeCommand("setContext", "mycelium.graphFocused", focused);
+  }
+  /** Put the cursor in the graph's search box. */
+  focusSearch() {
+    this._view?.show();
+    this._view?.webview.postMessage({ type: "focusSearch" });
   }
   /** Ask the webview to render and return a PNG of the current graph. */
   exportGraph() {
@@ -989,6 +1005,9 @@ var MyceliumGraphView = class {
     const scriptUri = webview.asWebviewUri(
       vscode4.Uri.joinPath(this.context.extensionUri, "media", "graph.js")
     );
+    const searchUri = webview.asWebviewUri(
+      vscode4.Uri.joinPath(this.context.extensionUri, "media", "search.js")
+    );
     const styleUri = webview.asWebviewUri(
       vscode4.Uri.joinPath(this.context.extensionUri, "media", "graph.css")
     );
@@ -1006,7 +1025,7 @@ var MyceliumGraphView = class {
     const template = new TextDecoder().decode(
       await vscode4.workspace.fs.readFile(templateUri)
     );
-    return template.replace(/{{csp}}/g, csp).replace(/{{nonce}}/g, nonce).replace(/{{scriptUri}}/g, scriptUri.toString()).replace(/{{styleUri}}/g, styleUri.toString()).replace(/{{cytoscapeUri}}/g, vendorUri("cytoscape.min.js")).replace(/{{dagreUri}}/g, vendorUri("dagre.min.js")).replace(/{{cytoscapeDagreUri}}/g, vendorUri("cytoscape-dagre.js")).replace(/{{layoutBaseUri}}/g, vendorUri("layout-base.js")).replace(/{{coseBaseUri}}/g, vendorUri("cose-base.js")).replace(/{{fcoseUri}}/g, vendorUri("cytoscape-fcose.js"));
+    return template.replace(/{{csp}}/g, csp).replace(/{{nonce}}/g, nonce).replace(/{{scriptUri}}/g, scriptUri.toString()).replace(/{{searchUri}}/g, searchUri.toString()).replace(/{{styleUri}}/g, styleUri.toString()).replace(/{{cytoscapeUri}}/g, vendorUri("cytoscape.min.js")).replace(/{{dagreUri}}/g, vendorUri("dagre.min.js")).replace(/{{cytoscapeDagreUri}}/g, vendorUri("cytoscape-dagre.js")).replace(/{{layoutBaseUri}}/g, vendorUri("layout-base.js")).replace(/{{coseBaseUri}}/g, vendorUri("cose-base.js")).replace(/{{fcoseUri}}/g, vendorUri("cytoscape-fcose.js"));
   }
 };
 
@@ -1018,7 +1037,8 @@ function activate(context) {
       webviewOptions: { retainContextWhenHidden: true }
     }),
     vscode5.commands.registerCommand("mycelium.refresh", () => provider.refresh()),
-    vscode5.commands.registerCommand("mycelium.export", () => provider.exportGraph())
+    vscode5.commands.registerCommand("mycelium.export", () => provider.exportGraph()),
+    vscode5.commands.registerCommand("mycelium.search", () => provider.focusSearch())
   );
 }
 function deactivate() {

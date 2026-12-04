@@ -8,7 +8,8 @@ export function activate(context: vscode.ExtensionContext) {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand('mycelium.refresh', () => provider.refresh()),
-    vscode.commands.registerCommand('mycelium.export', () => provider.exportGraph())
+    vscode.commands.registerCommand('mycelium.export', () => provider.exportGraph()),
+    vscode.commands.registerCommand('mycelium.search', () => provider.focusSearch())
   );
 }
 

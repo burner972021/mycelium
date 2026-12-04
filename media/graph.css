@@ -256,3 +256,61 @@ body {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+#searchRow {
+  position: relative;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 2px;
+}
+
+/* Matches float over the graph rather than pushing it down. */
+#searchResults {
+  position: absolute;
+  z-index: 9;
+  top: 100%;
+  left: 6px;
+  right: 6px;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  border: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+#searchResults li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#searchResults li.active {
+  background: var(--vscode-list-activeSelectionBackground, rgba(127, 127, 127, 0.25));
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+
+#searchResults .where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.65;
+}
+
+#searchResults li.none {
+  cursor: default;
+  opacity: 0.65;
+}

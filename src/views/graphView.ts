@@ -58,6 +58,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
             }
             break;
           }
+          case 'focus':
+            this.setFocused(msg.focused === true);
+            break;
           case 'openSource':
             await openSource(this._store, msg.id);
             break;
@@ -90,6 +93,7 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     );
 
     view.onDidDispose(() => {
+      this.setFocused(false);
       this.cancelExplain();
       clearTimeout(this._retryTimer);
     });
@@ -97,6 +101,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     // If the view becomes visible and we never managed to render anything
     // (e.g. it was opened before the workspace finished loading), scan again.
     view.onDidChangeVisibility(() => {
+      if (!view.visible) {
+        this.setFocused(false);
+      }
       if (view.visible && this._store.toJSON().nodes.length === 0) {
         this.refresh();
       }
@@ -147,6 +154,17 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       this._updateTimer = undefined;
       this.update();
     }, delay);
+  }
+
+  /** Drives the `when` clause of the search keybinding in package.json. */
+  private setFocused(focused: boolean) {
+    vscode.commands.executeCommand('setContext', 'mycelium.graphFocused', focused);
+  }
+
+  /** Put the cursor in the graph's search box. */
+  focusSearch() {
+    this._view?.show();
+    this._view?.webview.postMessage({ type: 'focusSearch' });
   }
 
   /** Ask the webview to render and return a PNG of the current graph. */
@@ -306,6 +324,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     const scriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.js')
     );
+    const searchUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'search.js')
+    );
     const styleUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'graph.css')
     );
@@ -332,6 +353,7 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       .replace(/{{csp}}/g, csp)
       .replace(/{{nonce}}/g, nonce)
       .replace(/{{scriptUri}}/g, scriptUri.toString())
+      .replace(/{{searchUri}}/g, searchUri.toString())
       .replace(/{{styleUri}}/g, styleUri.toString())
       .replace(/{{cytoscapeUri}}/g, vendorUri('cytoscape.min.js'))
       .replace(/{{dagreUri}}/g, vendorUri('dagre.min.js'))

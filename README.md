@@ -10,6 +10,7 @@ What separates Mycelium from VS code's built-in outline viewer is its ability to
 - **Workspace-wide symbol graph** — every source file and its symbols, live in the sidebar
 - **Inferred reference edges** — dashed call/usage links between symbols on top of the containment tree; toggle with **⇄ Refs**
 - **Hover for details** — point at any node or edge to see its type, location, and connections
+- **Search** — find a file or symbol by name and jump to it in the graph (**Ctrl+F** / **Cmd+F** with the view focused)
 - **Go to source** — focus a node, then open its file at that symbol
 - **Click-to-focus drill-down** — tap a node to zoom into its 1–2 degree neighbourhood; background or **Reset** zooms out
 - **Type filtering** — starts with files, classes and functions; click the colour-coded legend to show other types (**All** shows everything)
@@ -93,7 +94,7 @@ Snippets are not scanned for secrets. Paths are sent relative to the workspace.
 - Hub symbols have huge neighbourhoods, and much gets cut (the panel says how much).
 - Comments in code could try to steer the model. It has no tools, but treat the
   text as a suggestion, not a fact.
-- The webview has no automated tests.
+- The webview (`media/graph.js`) has no automated tests; only its search ranking does.
 
 **Next:** dogfood and tune the budget, keep focus across redraws, rescan only changed
 files, a file-level view for large projects, a model picker,

@@ -226,6 +226,110 @@
   const MAX_FIT_ZOOM = 1.4;
   let uiScale = 1;
 
+  // --- Search ---------------------------------------------------------------
+  const searchInput = document.getElementById('search');
+  const resultsEl = document.getElementById('searchResults');
+  let matches = [];
+  let activeMatch = 0;
+
+  /** "Function · utils.py:12" for a symbol, "File" for a file. */
+  function describeNode(node) {
+    if (node.type === 'File') {
+      return node.type;
+    }
+    const file = nodeIndex.get(node.id.slice(0, node.id.indexOf('#')));
+    const line = Number(node.id.slice(node.id.lastIndexOf(':') + 1));
+    return file ? `${node.type} · ${file.label}:${line + 1}` : node.type;
+  }
+
+  function closeResults() {
+    matches = [];
+    resultsEl.classList.add('hidden');
+    resultsEl.textContent = '';
+  }
+
+  function showResults() {
+    closeResults();
+    if (!searchInput.value.trim()) {
+      return;
+    }
+    matches = window.searchNodes(
+      fullGraph.nodes.map((n) => n.data),
+      searchInput.value
+    );
+    activeMatch = 0;
+    // Names come from repository files, so they are only ever added as text.
+    matches.forEach((node, i) => {
+      const item = document.createElement('li');
+      item.setAttribute('role', 'option');
+      const name = document.createElement('span');
+      name.textContent = node.label;
+      const where = document.createElement('span');
+      where.className = 'where';
+      where.textContent = describeNode(node);
+      item.append(name, where);
+      // mousedown, so the choice lands before the input loses focus.
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        chooseMatch(i);
+      });
+      resultsEl.appendChild(item);
+    });
+    if (!matches.length) {
+      const none = document.createElement('li');
+      none.className = 'none';
+      none.textContent = 'No matches';
+      resultsEl.appendChild(none);
+    }
+    resultsEl.classList.remove('hidden');
+    highlightMatch(0);
+  }
+
+  function highlightMatch(index) {
+    if (!matches.length) {
+      return;
+    }
+    activeMatch = (index + matches.length) % matches.length;
+    Array.from(resultsEl.children).forEach((item, i) => {
+      item.classList.toggle('active', i === activeMatch);
+    });
+    resultsEl.children[activeMatch].scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Focus the chosen node, showing its type first if that is switched off. */
+  function chooseMatch(index) {
+    const node = matches[index];
+    closeResults();
+    if (!node || !cy) {
+      return;
+    }
+    if (disabledTypes.delete(node.type)) {
+      buildLegend(graphTypes());
+      applyFilter();
+    }
+    searchInput.value = node.label;
+    focusOn(cy.getElementById(node.id));
+  }
+
+  searchInput.addEventListener('input', showResults);
+  searchInput.addEventListener('focus', showResults);
+  searchInput.addEventListener('blur', closeResults);
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlightMatch(activeMatch + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter') {
+      chooseMatch(activeMatch);
+    } else if (e.key === 'Escape') {
+      searchInput.value = '';
+      closeResults();
+    }
+  });
+
+  function graphTypes() {
+    return Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
+  }
+
   function buildStyle() {
     const labelPlacement =
       layoutMode === 'LR'
@@ -740,7 +844,7 @@
     cy.on('mousemove', moveTooltip);
     cy.on('pan zoom', hideTooltip);
 
-    const types = Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
+    const types = graphTypes();
     for (const type of types) {
       if (!seenTypes.has(type)) {
         seenTypes.add(type);
@@ -751,6 +855,8 @@
     }
     buildLegend(types);
     rerender();
+    // Matches listed for the previous graph may no longer exist.
+    closeResults();
   }
 
   function exportPng() {
@@ -773,6 +879,11 @@
       case 'update':
         loading = !!msg.loading;
         render(msg.data, msg.note, msg.empty);
+        break;
+      case 'focusSearch':
+        window.focus();
+        searchInput.focus();
+        searchInput.select();
         break;
       case 'doExport':
         exportPng();
@@ -802,6 +913,14 @@
     }
   });
   document.getElementById('export').addEventListener('click', exportPng);
+  // VS Code has no built-in "this webview view has focus" condition, so report it
+  // for the Ctrl+F keybinding.
+  const reportFocus = (focused) => vscode.postMessage({ type: 'focus', focused });
+  window.addEventListener('focus', () => reportFocus(true));
+  window.addEventListener('blur', () => reportFocus(false));
+  // Cytoscape swallows mousedown, so without this a click on the graph itself
+  // leaves keyboard focus in the editor.
+  document.getElementById('cy').addEventListener('pointerdown', () => window.focus(), true);
   explainBtn.addEventListener('click', startExplain);
   sourceBtn.addEventListener('click', () => {
     if (focusId) {

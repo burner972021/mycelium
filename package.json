@@ -59,6 +59,18 @@
         "command": "mycelium.export",
         "title": "Mycelium: Export Graph as PNG",
         "icon": "$(desktop-download)"
+      },
+      {
+        "command": "mycelium.search",
+        "title": "Mycelium: Search Graph"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "mycelium.search",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "mycelium.graphFocused"
       }
     ],
     "menus": {

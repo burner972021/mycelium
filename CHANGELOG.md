@@ -23,6 +23,8 @@ Reference: [Keep a Changelog](http://keepachangelog.com/).
   graph and made layout slow.
 - Fitted views use the panel better: a tighter Spread layout oriented to the
   panel's shape, with larger nodes and visible labels up to 200 visible nodes.
+- Reopening a folder shows its last graph at once while it rescans; Explain and Go
+  to source stay disabled until it is confirmed current.
 - File nodes appear immediately while the language server starts.
 - Fitting a few nodes no longer blows them up to fill the panel.
 - On first open, rescans start sooner and continue until the graph stops changing.

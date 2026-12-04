@@ -532,6 +532,16 @@ var GraphStore = class {
   }
 };
 
+// src/graph/cache.ts
+var KEY = "mycelium.graph.v1";
+function loadGraph(state) {
+  const data = state.get(KEY);
+  return Array.isArray(data?.nodes) && Array.isArray(data.edges) && data.nodes.length > 0 ? data : void 0;
+}
+function saveGraph(state, data) {
+  return state.update(KEY, data);
+}
+
 // src/graph/refresh.ts
 var WARMUP_DELAYS_MS = [250, 500, 1e3, 2e3, 4e3];
 var SETTLED_AFTER_MS = 1e3;
@@ -859,6 +869,7 @@ var MyceliumGraphView = class {
   /** Re-run the symbol scan and push the new graph to the webview. */
   refresh() {
     this._signature = void 0;
+    this._cached = void 0;
     this._warmupAttempt = 0;
     this._warmedUp = false;
     return this.update();
@@ -908,6 +919,48 @@ var MyceliumGraphView = class {
   postFilesOnly(files) {
     this.post(fileOnlyGraph(files), "waiting for the language server\u2026", "", true);
   }
+  /** Draw the graph saved last session, if any, while the first scan runs. */
+  postCached() {
+    const data = loadGraph(this.context.workspaceState);
+    if (!data) {
+      return;
+    }
+    this._cached = { signature: graphSignature(data) };
+    this._savedSignature = this._cached.signature;
+    this._view?.webview.postMessage({
+      type: "update",
+      data,
+      note: "cached graph, refreshing\u2026",
+      empty: "",
+      loading: true
+    });
+  }
+  /**
+   * Decide what to do with a scan while the cached graph is shown. Returns false
+   * once it should be drawn as usual; until then the cached graph stays, so a
+   * half-started language server can't replace it with a partial one.
+   */
+  holdCached(data, note, scanned) {
+    const cached = this._cached;
+    if (!cached) {
+      return false;
+    }
+    const signature = graphSignature(data);
+    if (signature === cached.signature) {
+      this._cached = void 0;
+      this._warmedUp = true;
+      this._signature = graphSignature(data, note, "", "false");
+      this._view?.webview.postMessage({ type: "fresh", note });
+      return true;
+    }
+    const changed = signature !== cached.latest;
+    cached.latest = signature;
+    const stillStarting = scanned > 0 && nextWarmupDelay(this._warmupAttempt, data.nodes.length, changed) !== void 0;
+    if (!stillStarting) {
+      this._cached = void 0;
+    }
+    return stillStarting;
+  }
   async update() {
     if (!this._view) {
       return;
@@ -927,6 +980,9 @@ var MyceliumGraphView = class {
       const store = new GraphStore();
       let note = "";
       const folders = vscode4.workspace.workspaceFolders;
+      if (firstLoad && !this._warmedUp && this._warmupAttempt === 0 && folders?.length) {
+        this.postCached();
+      }
       if (folders && folders.length > 0) {
         hasFolder = true;
         const cfg = vscode4.workspace.getConfiguration("mycelium");
@@ -938,7 +994,8 @@ var MyceliumGraphView = class {
           maxRefSymbols: cfg.get("maxRefSymbols", 400),
           onFiles: (uris) => {
             files = uris;
-            if (firstLoad && !this._warmedUp && this._warmupAttempt === 0 && uris.length) {
+            const first = firstLoad && !this._warmedUp && this._warmupAttempt === 0;
+            if (first && !this._cached && uris.length) {
               this.postFilesOnly(uris);
             }
           }
@@ -956,12 +1013,17 @@ var MyceliumGraphView = class {
       this._store = store;
       this._version++;
       nodeCount = store.nodes.size;
-      const waiting = nodeCount === 0 && files.length > 0 && !this._warmedUp && nextWarmupDelay(this._warmupAttempt, 0, true) !== void 0;
-      if (waiting) {
-        this.postFilesOnly(files);
+      const held = this._cached?.latest;
+      if (this.holdCached(store.toJSON(), note, scanned)) {
+        changed = this._cached !== void 0 && this._cached.latest !== held;
       } else {
-        const empty = nodeCount === 0 ? hasFolder ? scanned === 0 ? "No source files found in this workspace." : "No symbols found yet \u2014 language servers may still be starting." : "Open a folder, or focus a file with symbols, to see its graph." : "";
-        changed = this.post(store, note, empty);
+        const waiting = nodeCount === 0 && files.length > 0 && !this._warmedUp && nextWarmupDelay(this._warmupAttempt, 0, true) !== void 0;
+        if (waiting) {
+          this.postFilesOnly(files);
+        } else {
+          const empty = nodeCount === 0 ? hasFolder ? scanned === 0 ? "No source files found in this workspace." : "No symbols found yet \u2014 language servers may still be starting." : "Open a folder, or focus a file with symbols, to see its graph." : "";
+          changed = this.post(store, note, empty);
+        }
       }
     } finally {
       this._scanning = false;
@@ -978,6 +1040,14 @@ var MyceliumGraphView = class {
       } else {
         this._warmupAttempt++;
         this._retryTimer = setTimeout(() => this.update(), delay);
+      }
+    }
+    if (hasFolder && this._warmedUp && nodeCount > 0) {
+      const data = this._store.toJSON();
+      const signature = graphSignature(data);
+      if (signature !== this._savedSignature) {
+        this._savedSignature = signature;
+        await saveGraph(this.context.workspaceState, data);
       }
     }
   }

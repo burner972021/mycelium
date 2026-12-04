@@ -880,6 +880,12 @@
         loading = !!msg.loading;
         render(msg.data, msg.note, msg.empty);
         break;
+      case 'fresh':
+        // The cached graph on screen turned out to be current.
+        loading = false;
+        lastNote = msg.note || '';
+        refreshStatus();
+        break;
       case 'focusSearch':
         window.focus();
         searchInput.focus();

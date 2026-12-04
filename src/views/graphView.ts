@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Explainer, ExplainRequest, parseExplainRequest } from '../ai/explain';
 import { GraphStore } from '../graph/store';
+import { GraphData, loadGraph, saveGraph } from '../graph/cache';
 import { graphSignature, nextWarmupDelay } from '../graph/refresh';
 import { openSource } from '../navigation';
 import { extractFileSymbols, extractWorkspaceSymbols, fileOnlyGraph } from '../extractors/symbols';
@@ -23,6 +24,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   private _retryTimer?: ReturnType<typeof setTimeout>;
   // What the webview last drew; undefined forces the next scan to be sent.
   private _signature?: string;
+  // Set while last session's graph is on screen, waiting for the scan to catch up.
+  private _cached?: { signature: string; latest?: string };
+  private _savedSignature?: string;
   private _updateTimer?: ReturnType<typeof setTimeout>;
   private _rescanQueued = false;
   private _version = 0;
@@ -140,6 +144,7 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
   refresh() {
     // The webview is waiting for a reply, so send the graph even if unchanged.
     this._signature = undefined;
+    this._cached = undefined;
     this._warmupAttempt = 0;
     this._warmedUp = false;
     return this.update();
@@ -197,6 +202,54 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
     this.post(fileOnlyGraph(files), 'waiting for the language server…', '', true);
   }
 
+  /** Draw the graph saved last session, if any, while the first scan runs. */
+  private postCached() {
+    const data = loadGraph(this.context.workspaceState);
+    if (!data) {
+      return;
+    }
+    this._cached = { signature: graphSignature(data) };
+    this._savedSignature = this._cached.signature;
+    // `loading` keeps actions that need fresh source locations disabled.
+    this._view?.webview.postMessage({
+      type: 'update',
+      data,
+      note: 'cached graph, refreshing…',
+      empty: '',
+      loading: true,
+    });
+  }
+
+  /**
+   * Decide what to do with a scan while the cached graph is shown. Returns false
+   * once it should be drawn as usual; until then the cached graph stays, so a
+   * half-started language server can't replace it with a partial one.
+   */
+  private holdCached(data: GraphData, note: string, scanned: number): boolean {
+    const cached = this._cached;
+    if (!cached) {
+      return false;
+    }
+    const signature = graphSignature(data);
+    if (signature === cached.signature) {
+      // Nothing changed: enable the actions without redrawing.
+      this._cached = undefined;
+      this._warmedUp = true;
+      this._signature = graphSignature(data, note, '', 'false');
+      this._view?.webview.postMessage({ type: 'fresh', note });
+      return true;
+    }
+    const changed = signature !== cached.latest;
+    cached.latest = signature;
+    const stillStarting =
+      scanned > 0 &&
+      nextWarmupDelay(this._warmupAttempt, data.nodes.length, changed) !== undefined;
+    if (!stillStarting) {
+      this._cached = undefined;
+    }
+    return stillStarting;
+  }
+
   private async update() {
     if (!this._view) {
       return;
@@ -220,6 +273,9 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       let note = '';
 
       const folders = vscode.workspace.workspaceFolders;
+      if (firstLoad && !this._warmedUp && this._warmupAttempt === 0 && folders?.length) {
+        this.postCached();
+      }
       if (folders && folders.length > 0) {
         // Workspace open: scan every source file in the folder(s).
         hasFolder = true;
@@ -233,7 +289,8 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
           onFiles: (uris) => {
             files = uris;
             // Show something straight away; symbols can take seconds.
-            if (firstLoad && !this._warmedUp && this._warmupAttempt === 0 && uris.length) {
+            const first = firstLoad && !this._warmedUp && this._warmupAttempt === 0;
+            if (first && !this._cached && uris.length) {
               this.postFilesOnly(uris);
             }
           },
@@ -255,24 +312,29 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       this._store = store;
       this._version++;
       nodeCount = store.nodes.size;
-      // No symbols yet, but more retries to come: keep showing the files.
-      const waiting =
-        nodeCount === 0 &&
-        files.length > 0 &&
-        !this._warmedUp &&
-        nextWarmupDelay(this._warmupAttempt, 0, true) !== undefined;
-      if (waiting) {
-        this.postFilesOnly(files);
+      const held = this._cached?.latest;
+      if (this.holdCached(store.toJSON(), note, scanned)) {
+        changed = this._cached !== undefined && this._cached.latest !== held;
       } else {
-        // Tell the webview how to phrase an empty graph so it isn't just blank.
-        const empty = nodeCount === 0
-          ? hasFolder
-            ? scanned === 0
-              ? 'No source files found in this workspace.'
-              : 'No symbols found yet — language servers may still be starting.'
-            : 'Open a folder, or focus a file with symbols, to see its graph.'
-          : '';
-        changed = this.post(store, note, empty);
+        // No symbols yet, but more retries to come: keep showing the files.
+        const waiting =
+          nodeCount === 0 &&
+          files.length > 0 &&
+          !this._warmedUp &&
+          nextWarmupDelay(this._warmupAttempt, 0, true) !== undefined;
+        if (waiting) {
+          this.postFilesOnly(files);
+        } else {
+          // Tell the webview how to phrase an empty graph so it isn't just blank.
+          const empty = nodeCount === 0
+            ? hasFolder
+              ? scanned === 0
+                ? 'No source files found in this workspace.'
+                : 'No symbols found yet — language servers may still be starting.'
+              : 'Open a folder, or focus a file with symbols, to see its graph.'
+            : '';
+          changed = this.post(store, note, empty);
+        }
       }
     } finally {
       this._scanning = false;
@@ -293,6 +355,16 @@ export class MyceliumGraphView implements vscode.WebviewViewProvider {
       } else {
         this._warmupAttempt++;
         this._retryTimer = setTimeout(() => this.update(), delay);
+      }
+    }
+
+    // Save only a settled graph from a folder, for next time.
+    if (hasFolder && this._warmedUp && nodeCount > 0) {
+      const data = this._store.toJSON();
+      const signature = graphSignature(data);
+      if (signature !== this._savedSignature) {
+        this._savedSignature = signature;
+        await saveGraph(this.context.workspaceState, data);
       }
     }
   }

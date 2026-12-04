@@ -76,15 +76,259 @@
   let lastNote = '';
   // 'LR' / 'TB' = dagre tree direction; 'fcose' = fast force-directed spread.
   let layoutMode = 'fcose';
-  // Noisy leaf symbols (function-local vars/consts/literals) are hidden by
-  // default so big graphs stay legible — re-enable any type from the legend.
-  const NOISE_TYPES = ['Variable', 'Constant', 'String', 'Number', 'Boolean'];
-  const disabledTypes = new Set(NOISE_TYPES);
+  // Only the outline of a codebase is shown at first, so graphs stay legible;
+  // every other type can be switched on from the legend.
+  const DEFAULT_TYPES = new Set(['File', 'Class', 'Function']);
+  const disabledTypes = new Set();
+  // Types already given their default, so rescans keep the user's choices.
+  const seenTypes = new Set();
   // Inferred call/reference edges can be toggled off to see just the structure.
   let showRefs = true;
   // Drill-down: when set, only this node + its 2-degree neighbourhood is shown.
   let focusId = null;
   let focusLabel = null;
+
+  // --- Explanation panel ---------------------------------------------------
+  const explainBtn = document.getElementById('explain');
+  const sourceBtn = document.getElementById('source');
+  const explainPanel = document.getElementById('explainPanel');
+  const explainTitle = document.getElementById('explainTitle');
+  const explainNotes = document.getElementById('explainNotes');
+  const explainText = document.getElementById('explainText');
+  const explainStop = document.getElementById('explainStop');
+  // Replies carry the request's id, so late ones from a stopped run are ignored.
+  let requestId = 0;
+  let explaining = false;
+  // True while the graph is only a stand-in of files, with no symbols to explain.
+  let loading = false;
+  // The edge chosen by clicking it, as { id, from, to, label }.
+  let pickedEdge = null;
+  // The node or edge the panel is about, or null when the panel is closed.
+  let explainedId = null;
+
+  function addNote(text) {
+    explainNotes.textContent += (explainNotes.textContent ? '\n' : '') + text;
+  }
+
+  function setExplaining(value) {
+    explaining = value;
+    explainStop.classList.toggle('hidden', !value);
+    updateButtons();
+  }
+
+  function updateButtons() {
+    explainBtn.disabled = explaining || loading || !(focusId || pickedEdge);
+    explainBtn.textContent = pickedEdge ? '✦ Explain link' : '✦ Explain';
+    // The stand-in graph shown while loading has no recorded locations.
+    sourceBtn.disabled = loading || !focusId;
+  }
+
+  function pickEdge(edge) {
+    const name = (id) => (nodeIndex.get(id) || {}).label || id;
+    const from = edge.data('source');
+    const to = edge.data('target');
+    if (`edge:${edge.id()}` !== explainedId) {
+      stopExplain('Stopped: another link was selected.');
+    }
+    clearPickedEdge();
+    pickedEdge = { id: edge.id(), from, to, label: `${name(from)} → ${name(to)}` };
+    edge.addClass('picked');
+    refreshStatus();
+  }
+
+  function clearPickedEdge() {
+    if (pickedEdge && cy) {
+      cy.getElementById(pickedEdge.id).removeClass('picked');
+    }
+    pickedEdge = null;
+  }
+
+  function stopExplain(reason) {
+    if (!explaining) {
+      return;
+    }
+    requestId++;
+    vscode.postMessage({ type: 'explainCancel' });
+    addNote(reason);
+    setExplaining(false);
+  }
+
+  function showPanel(visible) {
+    explainPanel.classList.toggle('hidden', !visible);
+    if (cy) {
+      cy.resize();
+      fitView();
+    }
+  }
+
+  function startExplain() {
+    const edge = pickedEdge;
+    if (!(focusId || edge) || loading) {
+      return;
+    }
+    explainedId = edge ? `edge:${edge.id}` : focusId;
+    explainTitle.textContent = `Explain: ${edge ? edge.label : focusLabel}`;
+    explainNotes.textContent = '';
+    explainText.textContent = 'Asking the model…';
+    explainText.dataset.waiting = 'true';
+    setExplaining(true);
+    showPanel(true);
+    vscode.postMessage({
+      type: 'explain',
+      requestId: ++requestId,
+      focusId: edge ? edge.from : focusId,
+      edgeTo: edge ? edge.to : undefined,
+      hiddenTypes: Array.from(disabledTypes),
+      showRefs,
+    });
+  }
+
+  function clearWaiting() {
+    if (explainText.dataset.waiting) {
+      explainText.textContent = '';
+      delete explainText.dataset.waiting;
+    }
+  }
+
+  // Model output is untrusted: it is only ever added as text, never as HTML.
+  function onExplainMessage(msg) {
+    if (msg.requestId !== requestId) {
+      return;
+    }
+    switch (msg.type) {
+      case 'explainStart':
+        addNote(`Model: ${msg.model}`);
+        msg.notes.forEach(addNote);
+        break;
+      case 'explainChunk':
+        clearWaiting();
+        explainText.append(msg.text);
+        break;
+      case 'explainDone':
+        setExplaining(false);
+        break;
+      case 'explainError':
+        if (!explainText.dataset.waiting) {
+          addNote('The text below is incomplete.');
+        }
+        clearWaiting();
+        addNote(msg.message);
+        setExplaining(false);
+        break;
+    }
+  }
+
+  // Up to this many visible nodes, fitted views enlarge nodes and labels so they
+  // stay readable however far out the fit has to zoom.
+  const READABLE_MAX_NODES = 200;
+  const MAX_UI_SCALE = 2.5;
+  // A handful of nodes shouldn't be blown up to fill the panel.
+  const MAX_FIT_ZOOM = 1.4;
+  let uiScale = 1;
+
+  // --- Search ---------------------------------------------------------------
+  const searchInput = document.getElementById('search');
+  const resultsEl = document.getElementById('searchResults');
+  let matches = [];
+  let activeMatch = 0;
+
+  /** "Function · utils.py:12" for a symbol, "File" for a file. */
+  function describeNode(node) {
+    if (node.type === 'File') {
+      return node.type;
+    }
+    const file = nodeIndex.get(node.id.slice(0, node.id.indexOf('#')));
+    const line = Number(node.id.slice(node.id.lastIndexOf(':') + 1));
+    return file ? `${node.type} · ${file.label}:${line + 1}` : node.type;
+  }
+
+  function closeResults() {
+    matches = [];
+    resultsEl.classList.add('hidden');
+    resultsEl.textContent = '';
+  }
+
+  function showResults() {
+    closeResults();
+    if (!searchInput.value.trim()) {
+      return;
+    }
+    matches = window.searchNodes(
+      fullGraph.nodes.map((n) => n.data),
+      searchInput.value
+    );
+    activeMatch = 0;
+    // Names come from repository files, so they are only ever added as text.
+    matches.forEach((node, i) => {
+      const item = document.createElement('li');
+      item.setAttribute('role', 'option');
+      const name = document.createElement('span');
+      name.textContent = node.label;
+      const where = document.createElement('span');
+      where.className = 'where';
+      where.textContent = describeNode(node);
+      item.append(name, where);
+      // mousedown, so the choice lands before the input loses focus.
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        chooseMatch(i);
+      });
+      resultsEl.appendChild(item);
+    });
+    if (!matches.length) {
+      const none = document.createElement('li');
+      none.className = 'none';
+      none.textContent = 'No matches';
+      resultsEl.appendChild(none);
+    }
+    resultsEl.classList.remove('hidden');
+    highlightMatch(0);
+  }
+
+  function highlightMatch(index) {
+    if (!matches.length) {
+      return;
+    }
+    activeMatch = (index + matches.length) % matches.length;
+    Array.from(resultsEl.children).forEach((item, i) => {
+      item.classList.toggle('active', i === activeMatch);
+    });
+    resultsEl.children[activeMatch].scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Focus the chosen node, showing its type first if that is switched off. */
+  function chooseMatch(index) {
+    const node = matches[index];
+    closeResults();
+    if (!node || !cy) {
+      return;
+    }
+    if (disabledTypes.delete(node.type)) {
+      buildLegend(graphTypes());
+      applyFilter();
+    }
+    searchInput.value = node.label;
+    focusOn(cy.getElementById(node.id));
+  }
+
+  searchInput.addEventListener('input', showResults);
+  searchInput.addEventListener('focus', showResults);
+  searchInput.addEventListener('blur', closeResults);
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlightMatch(activeMatch + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter') {
+      chooseMatch(activeMatch);
+    } else if (e.key === 'Escape') {
+      searchInput.value = '';
+      closeResults();
+    }
+  });
+
+  function graphTypes() {
+    return Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
+  }
 
   function buildStyle() {
     const labelPlacement =
@@ -100,9 +344,9 @@
             label: 'data(label)',
             'background-color': (ele) => colourFor(ele.data('type')),
             color: (ele) => colourFor(ele.data('type')),
-            'font-size': 10,
-            width: 16,
-            height: 16,
+            'font-size': 11 * uiScale,
+            width: 16 * uiScale,
+            height: 16 * uiScale,
             'min-zoomed-font-size': 7,
             'text-outline-color': themeBg,
             'text-outline-width': 1,
@@ -114,8 +358,8 @@
         selector: 'node[type = "File"]',
         style: {
           shape: 'round-rectangle',
-          width: 20,
-          height: 20,
+          width: 20 * uiScale,
+          height: 20 * uiScale,
           'font-weight': 'bold',
         },
       },
@@ -155,6 +399,17 @@
           'curve-style': 'bezier',
         },
       },
+      {
+        // the edge selected for explanation
+        selector: 'edge.picked',
+        style: {
+          width: 3,
+          opacity: 1,
+          'line-color': rootStyles.getPropertyValue('--vscode-focusBorder').trim() || '#4a9eff',
+          'target-arrow-color':
+            rootStyles.getPropertyValue('--vscode-focusBorder').trim() || '#4a9eff',
+        },
+      },
       // hidden by the type filter or by the drill-down focus
       { selector: '.filtered', style: { display: 'none' } },
       { selector: '.outoffocus', style: { display: 'none' } },
@@ -174,10 +429,12 @@
         randomize: true,
         fit: true,
         padding: 30,
-        // More breathing room so nodes don't clump.
-        nodeSeparation: 110,
-        idealEdgeLength: 60,
-        nodeRepulsion: 9000,
+        // Compact enough that a fitted view isn't mostly empty space, while
+        // reserving room for labels.
+        nodeDimensionsIncludeLabels: !huge,
+        nodeSeparation: 75,
+        idealEdgeLength: 50,
+        nodeRepulsion: 4500,
         // Weaker gravity keeps loose/disconnected nodes from balling up.
         gravity: 0.12,
         gravityRange: 4.0,
@@ -210,10 +467,60 @@
     // once the main layout has settled so they don't read as an odd stack.
     layout.one('layoutstop', () => {
       if (layoutMode === 'fcose') {
+        orientToPanel();
         spreadIsolated();
       }
+      fitView();
     });
     layout.run();
+  }
+
+  /**
+   * A force layout has no preferred direction, so if it came out wide in a tall
+   * panel (or the reverse), swap the axes to use the space.
+   */
+  function orientToPanel() {
+    const visible = cy.elements(':visible');
+    const bb = visible.boundingBox();
+    if (bb.w > bb.h === cy.width() > cy.height()) {
+      return;
+    }
+    cy.batch(() => {
+      visible.nodes().forEach((n) => {
+        const { x, y } = n.position();
+        n.position({ x: y, y: x });
+      });
+    });
+  }
+
+  /** Fit what's visible, sizing nodes and labels to remain readable. */
+  function fitView() {
+    if (!cy) {
+      return;
+    }
+    const visible = cy.elements(':visible');
+    if (visible.empty()) {
+      return;
+    }
+    const setScale = (scale) => {
+      if (Math.abs(scale - uiScale) > 0.01) {
+        uiScale = scale;
+        cy.style(buildStyle());
+      }
+    };
+    const fit = () => {
+      cy.fit(visible, 16);
+      if (cy.zoom() > MAX_FIT_ZOOM) {
+        cy.zoom(MAX_FIT_ZOOM);
+        cy.center(visible);
+      }
+    };
+    setScale(1);
+    fit();
+    if (visible.nodes().length <= READABLE_MAX_NODES) {
+      setScale(Math.min(MAX_UI_SCALE, Math.max(1, 1 / cy.zoom())));
+      fit();
+    }
   }
 
   /**
@@ -232,7 +539,7 @@
     }
 
     const bb = connected.boundingBox();
-    const gap = 44;
+    const gap = 70;
     const cols = Math.max(1, Math.ceil(Math.sqrt(isolated.length)));
     const gridWidth = (cols - 1) * gap;
     const centerX = bb.x1 + bb.w / 2;
@@ -248,7 +555,6 @@
         n.position({ x: startX + col * gap + jitterX, y: startY + row * gap + jitterY });
       });
     });
-    cy.fit(cy.elements(':visible'), 24);
   }
 
   function applyFilter() {
@@ -301,21 +607,36 @@
   }
 
   function focusOn(node) {
+    clearPickedEdge();
+    if (node.id() !== explainedId) {
+      stopExplain('Stopped: focus moved to another node.');
+    }
     focusId = node.id();
     focusLabel = node.data('label');
     rerender();
   }
 
   function resetFocus() {
+    if (pickedEdge) {
+      stopExplain('Stopped: the selection was cleared.');
+      clearPickedEdge();
+      refreshStatus();
+    }
     if (!focusId) {
       return;
     }
+    stopExplain('Stopped: focus was reset.');
     focusId = null;
     focusLabel = null;
     rerender();
   }
 
   function refreshStatus() {
+    // A filter can hide the selected edge.
+    if (pickedEdge && !cy.getElementById(pickedEdge.id).visible()) {
+      clearPickedEdge();
+    }
+    updateButtons();
     const total = (fullGraph.nodes || []).length;
     const visible = cy ? cy.nodes(':visible').length : total;
     const edges = cy ? cy.edges(':visible').length : (fullGraph.edges || []).length;
@@ -325,7 +646,9 @@
     if (refTotal > 0) {
       parts.push(showRefs ? `${refTotal} refs` : `${refTotal} refs hidden`);
     }
-    if (focusLabel) {
+    if (pickedEdge) {
+      parts.push(`link: ${pickedEdge.label}`);
+    } else if (focusLabel) {
       parts.push(`focused: ${focusLabel} (tap background to reset)`);
     } else if (disabledTypes.size > 0) {
       parts.push(`${disabledTypes.size} type${disabledTypes.size > 1 ? 's' : ''} hidden — “All” to show`);
@@ -475,6 +798,12 @@
     lastNote = note || '';
     focusId = null;
     focusLabel = null;
+    pickedEdge = null;
+    if (explainedId) {
+      stopExplain('Stopped: the graph was rescanned.');
+      addNote('This text describes the graph before the latest rescan.');
+      explainedId = null;
+    }
     nodeIndex = new Map(
       fullGraph.nodes.map((n) => [n.data.id, { label: n.data.label, type: n.data.type }])
     );
@@ -501,6 +830,7 @@
     // Drill-down: tap a node to focus on it + its 2-degree neighbourhood;
     // tap the empty background to zoom back out.
     cy.on('tap', 'node', (evt) => focusOn(evt.target));
+    cy.on('tap', 'edge', (evt) => pickEdge(evt.target));
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
         resetFocus();
@@ -514,9 +844,19 @@
     cy.on('mousemove', moveTooltip);
     cy.on('pan zoom', hideTooltip);
 
-    const types = Array.from(new Set(fullGraph.nodes.map((n) => n.data.type || 'Symbol'))).sort();
+    const types = graphTypes();
+    for (const type of types) {
+      if (!seenTypes.has(type)) {
+        seenTypes.add(type);
+        if (!DEFAULT_TYPES.has(type)) {
+          disabledTypes.add(type);
+        }
+      }
+    }
     buildLegend(types);
     rerender();
+    // Matches listed for the previous graph may no longer exist.
+    closeResults();
   }
 
   function exportPng() {
@@ -530,8 +870,20 @@
   window.addEventListener('message', (event) => {
     const msg = event.data;
     switch (msg.type) {
+      case 'explainStart':
+      case 'explainChunk':
+      case 'explainDone':
+      case 'explainError':
+        onExplainMessage(msg);
+        break;
       case 'update':
+        loading = !!msg.loading;
         render(msg.data, msg.note, msg.empty);
+        break;
+      case 'focusSearch':
+        window.focus();
+        searchInput.focus();
+        searchInput.select();
         break;
       case 'doExport':
         exportPng();
@@ -543,11 +895,7 @@
     setStatus('Scanning…');
     vscode.postMessage({ type: 'refresh' });
   });
-  document.getElementById('fit').addEventListener('click', () => {
-    if (cy) {
-      cy.fit(cy.elements(':visible'), 24);
-    }
-  });
+  document.getElementById('fit').addEventListener('click', fitView);
   document.getElementById('reset').addEventListener('click', resetFocus);
   const refsBtn = document.getElementById('toggleRefs');
   refsBtn.addEventListener('click', () => {
@@ -565,6 +913,26 @@
     }
   });
   document.getElementById('export').addEventListener('click', exportPng);
+  // VS Code has no built-in "this webview view has focus" condition, so report it
+  // for the Ctrl+F keybinding.
+  const reportFocus = (focused) => vscode.postMessage({ type: 'focus', focused });
+  window.addEventListener('focus', () => reportFocus(true));
+  window.addEventListener('blur', () => reportFocus(false));
+  // Cytoscape swallows mousedown, so without this a click on the graph itself
+  // leaves keyboard focus in the editor.
+  document.getElementById('cy').addEventListener('pointerdown', () => window.focus(), true);
+  explainBtn.addEventListener('click', startExplain);
+  sourceBtn.addEventListener('click', () => {
+    if (focusId) {
+      vscode.postMessage({ type: 'openSource', id: focusId });
+    }
+  });
+  explainStop.addEventListener('click', () => stopExplain('Stopped.'));
+  document.getElementById('explainClose').addEventListener('click', () => {
+    stopExplain('Stopped.');
+    explainedId = null;
+    showPanel(false);
+  });
 
   // Tell the extension we are ready to receive graph data.
   setStatus('Scanning…');

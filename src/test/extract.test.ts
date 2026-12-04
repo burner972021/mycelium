@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { GraphStore } from '../graph/store';
-import { extractFileSymbols, extractFromFiles } from '../extractors/symbols';
+import { extractFileSymbols, extractFromFiles, fileOnlyGraph } from '../extractors/symbols';
 
 // We register our own DocumentSymbolProvider for "*.sym" files so the extractor
 // tests are deterministic and don't depend on a built-in language server being
@@ -109,6 +109,21 @@ suite('Symbol extraction', function () {
     }
   });
 
+  test('records a source location for every node, without exposing it in toJSON', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'a.sym');
+    writeSym(file);
+
+    const store = new GraphStore();
+    await extractFileSymbols(store, vscode.Uri.file(file));
+
+    const json = store.toJSON();
+    for (const n of json.nodes) {
+      assert.strictEqual(store.locations.get(n.data.id)?.uri.fsPath, file);
+      assert.deepStrictEqual(Object.keys(n.data).sort(), ['id', 'label', 'type']);
+    }
+  });
+
   test('symbol ids are namespaced per file (no cross-file collisions)', async () => {
     const dir = tmpDir();
     const a = path.join(dir, 'a.sym');
@@ -161,6 +176,11 @@ suite('Symbol extraction', function () {
 
     assert.strictEqual(result.total, 1);
     assert.strictEqual(fileNodes(store).length, 1);
+    assert.strictEqual(
+      store.locations.values().next().value?.uri.fsPath,
+      real,
+      'the real file wins over the symlink'
+    );
   });
 
   test('keeps genuinely distinct files separate', async () => {
@@ -175,6 +195,28 @@ suite('Symbol extraction', function () {
 
     assert.strictEqual(result.scanned, 2);
     assert.strictEqual(fileNodes(store).length, 2);
+  });
+
+  test('reports the files before querying their symbols', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'a.sym');
+    writeSym(file);
+
+    const store = new GraphStore();
+    let seen: string[] = [];
+    await extractFromFiles(store, [vscode.Uri.file(file)], 200, {
+      onFiles: (uris) => {
+        seen = uris.map((u) => u.fsPath);
+        assert.strictEqual(store.nodes.size, 0);
+      },
+    });
+
+    assert.deepStrictEqual(seen, [file]);
+    assert.deepStrictEqual(
+      fileOnlyGraph([vscode.Uri.file(file)]).toJSON().nodes,
+      fileNodes(store),
+      'the stand-in uses the same file nodes as the real graph'
+    );
   });
 
   test('respects the maxFiles cap', async () => {

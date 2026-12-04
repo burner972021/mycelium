@@ -201,3 +201,116 @@ body {
   margin-right: 5px;
   vertical-align: baseline;
 }
+
+#toolbar button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Explanation panel below the graph. */
+#explainPanel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 40%;
+  min-height: 0;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+#explainPanel header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+#explainTitle {
+  flex: 1;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explainPanel button {
+  cursor: pointer;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+#explainNotes {
+  padding: 0 8px;
+  font-size: 0.8em;
+  opacity: 0.7;
+  white-space: pre-wrap;
+}
+
+#explainText {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#searchRow {
+  position: relative;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 2px;
+}
+
+/* Matches float over the graph rather than pushing it down. */
+#searchResults {
+  position: absolute;
+  z-index: 9;
+  top: 100%;
+  left: 6px;
+  right: 6px;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  border: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+#searchResults li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#searchResults li.active {
+  background: var(--vscode-list-activeSelectionBackground, rgba(127, 127, 127, 0.25));
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+
+#searchResults .where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.65;
+}
+
+#searchResults li.none {
+  cursor: default;
+  opacity: 0.65;
+}

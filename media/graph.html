@@ -26,13 +26,29 @@
       </select>
     </label>
     <button id="toggleRefs" title="Show / hide inferred reference (call/usage) edges">⇄ Refs</button>
+    <button id="source" title="Click a node to focus it, then open its source" disabled>↗ Go to source</button>
+    <button id="explain" title="Click a node or a link, then explain it with a language model" disabled>✦ Explain</button>
     <button id="export" title="Export the graph as a PNG image">⭳ Export PNG</button>
+  </div>
+  <div id="searchRow">
+    <input id="search" type="search" placeholder="Search by name… (Ctrl+F)" aria-label="Search symbols and files by name" autocomplete="off" spellcheck="false">
+    <ul id="searchResults" class="hidden" role="listbox"></ul>
   </div>
   <div id="legend"></div>
   <div id="status"></div>
   <div id="cy"></div>
   <div id="empty" class="hidden"></div>
+  <section id="explainPanel" class="hidden" aria-label="Explanation">
+    <header>
+      <span id="explainTitle"></span>
+      <button id="explainStop" title="Stop generating">■ Stop</button>
+      <button id="explainClose" title="Close the explanation">✕</button>
+    </header>
+    <div id="explainNotes"></div>
+    <div id="explainText" aria-live="polite"></div>
+  </section>
   <div id="tooltip" class="hidden"></div>
+  <script nonce="{{nonce}}" src="{{searchUri}}"></script>
   <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
 </body>
 </html>

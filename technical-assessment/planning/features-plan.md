@@ -1,19 +1,16 @@
 # Plan: features from `objectives.md`
 
-Status: scope answered 2026-12-04, **awaiting a go to build**. No code for features 2 to 5
-has been written.
+Status (2026-12-04): jump to source, search and the codebase overview are built.
+"Possibly unused" is not started. Hotspots and AI search are for later; delete is cut.
+The sections below are the plan as agreed.
 
 | # | Objective | Status | Proposal |
 | --- | --- | --- | --- |
-| 1 | Explain a node and its relationships | Built, see `plan.md` | Immediate neighbours (done); add a codebase overview |
-| 2 | Search for a node | Not started | Plain search now, AI search **later** |
+| 1 | Explain a node and its relationships | **Built**, nodes and links | Immediate neighbours, codebase overview |
+| 2 | Search for a node | **Plain search built** | AI search **later** |
 | 3 | Highlight orphaned nodes | Not started | Build, as "no references found" |
 | 4 | Hotspot detection | Not started | **Later** |
 | 5 | Jump to source, delete unused | **Jump built** | Delete cut |
-
-## Before any new feature
-- Run Explain against Copilot and record the result. Feature 1 is the core deliverable.
-- Commit the current work in small steps, so each new feature is a reviewable diff.
 
 ## Order: 5a, 2, 3 (feature 4 later)
 
@@ -80,14 +77,12 @@ the scan. Roughly as much work as features 2 and 4 together.
 So the model knows what project a symbol belongs to.
 - **Content:** the first paragraph or so of the root `README.md` if there is one, and a
   list of files with their top-level symbols, from the scan already in memory.
-- **Size:** at most 3,000 characters, inside the existing 24,000 budget. The neighbourhood
-  has priority: the overview is shortened first.
+- **Size:** at most 1,800 characters, inside the existing 24,000 budget. The neighbourhood
+  has priority: the overview only gets the room left over.
 - **No extra model call,** so no added credits for a summary and no second wait.
 - **Safety:** delimited as untrusted data, workspace-relative paths only.
-- **Conflict:** `CLAUDE.md` says context is "the focused subgraph, never the whole
-  workspace". This sends names from the whole workspace and README text, so that rule
-  needs your amendment first.
-- **Tests:** cap respected, shortened before neighbours, no absolute paths, no README.
+- **Deviation:** `CLAUDE.md` says context is never the whole workspace. The user approved
+  the overview; the rule's text still needs updating.
 
 ## Decided
 1. Explain uses immediate neighbours.

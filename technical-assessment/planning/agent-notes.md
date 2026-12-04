@@ -68,3 +68,29 @@
   chained the commit commands to it, so they ran with stale documents. This repeats the
   lesson of the first note.
 - **Fix:** checked what had landed and added the rest in a follow-up commit.
+
+## 2026-12-04: Edge request changed the parsed shape
+- **What went wrong:** adding `edgeTo` made the parser return an `undefined` key, and a new
+  assertion assumed the wrong order of facts. Both were caught by tests before any use.
+- **Fix:** include the key only when present; corrected the assertion.
+
+## 2026-12-04: Search ranking buried the useful result
+- **What went wrong:** tests passed, but on real data seven local variables named `graph`
+  ranked above the `Graph` class.
+- **How it was found:** a screenshot of the results on the `tests/` graph.
+- **Fix:** minor types rank after all others; added a test.
+
+## 2026-12-04: Check queried the page too early
+- **What went wrong:** a webview check read visibility in the same tick as a style change
+  and failed although the feature worked.
+- **Fix:** probed to confirm, then let the page settle before asserting.
+
+## 2026-12-04: Shipped a Ctrl+F that did not work
+- **What went wrong:** the agent added a `keydown` listener, checked it only in headless
+  Chrome, and handed it over. In VS Code it opened the editor's find (user report). Its
+  second attempt, a `focusedView` keybinding, also failed.
+- **How it was fixed:** the agent drove an isolated VS Code over the DevTools protocol,
+  reproduced the failure, found that keyboard focus and the context condition were both
+  wrong, and verified the fix there.
+- **Lesson:** behaviour that depends on VS Code must be tested in VS Code, not only in a
+  browser.

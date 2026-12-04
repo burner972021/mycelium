@@ -1,84 +1,79 @@
 # Handoff (2026-12-04)
 
 ## Current state
-- Explain, the readability changes and the speed changes are implemented and
-  committed on branch `feature/explain` (not pushed). Version is 0.10.0.
-- Explain **works with a real model** (user's runs: GPT-4o mini through Copilot on `tests/`).
+- All work is committed on branch `feature/explain`, **not pushed**. Version is 0.10.0.
+- Explain works with a real model (user's runs: GPT-4o mini through Copilot on `tests/`).
   The first answer, on `Graph`, contained false claims. A later one, on `validate`, matched
   the code.
-- Definition of done is not fully met: model error, cancellation and trimming have not
-  been seen with a real model.
+- Definition of done is **not fully met**: model errors, cancellation and trimming have not
+  been seen with a real model, and Explain has not been run on this repo with one.
 - The 0.9.0 baseline is `1cc21ce` (`pre-assessment`). Uncommitted 1.0.0 work that predates
   the assessment is in `git stash`.
 
-## What changed
+## Feature status
+| Feature | State |
+| --- | --- |
+| Explain a node (immediate neighbours plus codebase overview) | Built |
+| Explain a link (edge) | Built, not yet run with a real model |
+| Search by name, with Ctrl+F | Built |
+| Go to source | Built |
+| Possibly unused symbols | **Not started** (design in `features-plan.md`) |
+| Hotspots, AI search | Left for later |
+| Delete from the graph | Cut |
+
+## Also changed
 | Area | Change | Main files |
 | --- | --- | --- |
-| Go to source | Button that opens the focused node's file and line | `src/navigation.ts` |
-| Explain | Button, streaming panel, Stop, budget, cache, error messages | `src/ai/`, `media/graph.*`, `src/views/graphView.ts` |
-| Output length | At most 100 words (requested in the prompt) | `src/ai/prompt.ts` |
 | Scan scope | Skips `vendor/` and `*.min.js` | `src/extractors/symbols.ts` |
-| Fitted view | Tighter layout matched to the panel's shape, larger nodes and labels | `media/graph.js` |
-| First open | Retries from 250 ms, and continues while the graph is still changing | `src/graph/refresh.ts` |
-| While starting | File nodes appear at once, with Explain disabled until symbols arrive | `graphView.ts`, `media/graph.js` |
-| Saves | No redraw when the graph is unchanged, so focus and explanations survive | `src/graph/refresh.ts`, `graphView.ts` |
 | Determinism | Fixed file and reference-lookup order; real files win over symlinks | `src/extractors/symbols.ts` |
+| First open | File nodes at once, retries until the graph settles | `src/graph/refresh.ts`, `graphView.ts` |
+| Saves | No redraw when the graph is unchanged | `src/graph/refresh.ts`, `graphView.ts` |
+| View | Starts with File, Class and Function; fit sized to the panel | `media/graph.js` |
 
 ## Verified
-- Explain sends immediate neighbours only (earlier prompt sizes below were two hops).
-- `npm test`: 51 passing (type check and lint included).
-- Real view provider with a fake webview, cold start with Pylance (temporary test, removed):
-  - `tests/`: 6 file nodes at 0.13 s, complete graph (97 nodes) at about 4.9 s.
-  - This repo: first symbols at about 4.4 s, complete graph at about 8.1 s.
-  - Both: no redraw across 8 rescans of unchanged files.
-- Webview in headless Chrome with a fake host (script not kept): Explain button and panel
-  states, text-only rendering, cancellation, errors. Last run before the retry changes,
-  which did not touch the webview.
-- Fit view on the `tests/` graph at 450x900: nodes 10 px to 20 px, labels now visible.
-- Prompts built from real code (`tests/` and this repo): no absolute repo path.
+- `npm test`: 59 passing (type check and lint included).
+- Isolated real VS Code with injected clicks and keys (temporary script, not kept): Ctrl+F
+  after clicking the graph or a toolbar button opens graph search; from the editor it opens
+  the editor's find; Enter focuses the match and status counts update.
+- Webview in headless Chrome with a fake host (script not kept): button states, requests
+  for nodes and links, text-only rendering, cancellation, errors, search.
+- Real view provider with a fake webview and Pylance: on `tests/`, file nodes at 0.13 s and
+  the full graph (97 nodes) at about 4.9 s; no redraw across rescans of unchanged files.
+- Prompts built from real code: no absolute repo path.
 
 ## Not verified
-- Whether the later `validate` run used the tightened prompt (it had nothing false).
-- Go to source inside VS Code with the real webview.
+- Explain link with a real model, and whether thin dashed lines are easy to click.
+- The tightened prompt against the false claims it was meant to stop.
+- Go to source by hand in VS Code.
+- Cmd+F on macOS.
 - Stop, quota and model errors with a real model.
-- The retry and no-redraw changes inside VS Code.
 - Tree layouts with the new node scaling.
-- Explanations with a reference cycle, very large function or trimmed context on real
-  output (unit tests only).
 - A bring-your-own-key model without Copilot sign-in.
+- There are no automated tests of `media/graph.js` itself.
 
 ## Known issues
+- **Explanations can invent facts.** See `agent-notes.md`. Check claims against the graph.
 - **Incomplete graph seen once, unexplained.** A user screenshot of `tests/` showed 77 nodes
-  and 10 refs (expected 97 and 22), with calls such as `run_analysis` to `validate` missing,
-  while the files were unchanged. Possibly the warm-up retries stopped too early; not
-  confirmed.
-- **Invented facts.** The user's run claimed a cycle between `run_analysis` and `validate`
-  (only `run_analysis` calls `validate`) and heavy use of `Graph`. It also used backticks.
-  The prompt is tightened, which reduces but cannot prevent this.
-- Explain uses the first model offered, here a small one (GPT-4o mini).
+  and 10 refs (expected 97 and 22) with files unchanged. Possibly the warm-up retries
+  stopped too early; not confirmed. Refresh rescans.
+- Explain uses the first model offered, here a small one.
 - A neighbouring File node's snippet includes sibling classes that are not neighbours.
-- Methods are hidden by default, so calls from or to methods are neither shown nor listed
-  until Method is switched on.
-- TypeScript interfaces, Go and Rust structs and enums are also hidden by default.
-- Symbols still wait for the language server (about 5 s for Pylance); only files show
-  sooner. The graph redraws once when symbols arrive, dropping any focus.
-- A language server that stalls partway for more than about a second could still leave a
-  partial graph until the next save or Refresh.
-- An edit that shifts symbol line numbers still redraws and resets focus.
-- A save that changes code but not the graph keeps the old explanation on screen without a
-  note. Clicking Explain again uses the new code.
-- Calls through untyped Python parameters have no reference edge
-  (`bfs` to `Graph.neighbours`).
-- `.vscode/launch.json` (edited outside the agent session) has no `preLaunchTask`, so F5
-  does not rebuild. Run `npm run compile` first.
+- Hidden types (Method by default, also interfaces, structs, enums) are left out of the view
+  and of Explain's list of symbols.
+- An edit that shifts line numbers still redraws and resets focus.
+- A save that changes code but not the graph keeps the old explanation on screen.
+- Calls through untyped Python parameters have no reference edge.
+- In one headless check the status line read "0/5 nodes" after focusing an unlinked node.
+  Not seen in the real VS Code run, which did not use an unlinked node.
+- `.vscode/launch.json` and `tasks.json` have uncommitted edits made outside the agent
+  session; without `preLaunchTask`, F5 does not rebuild.
 
 ## Next steps
-0. `features-plan.md`: scope is answered; the build and the codebase overview await a go.
-1. Reload the F5 window, Explain `Graph` again, then `bfs` and `run_analysis`. Check each
-   claim against the code.
-2. Check first open and saving a file by eye.
-3. Decide whether the uncommitted `.vscode/` changes belong.
-4. Merge `feature/explain` into `main`, then push it with the `pre-assessment` tag, or the
+1. Close and restart the F5 window. In `tests/`, try Explain on `Graph`, and Explain link on
+   `validate` to `Graph`. Check each claim.
+2. Run Explain once on this repo.
+3. Build "possibly unused", or list it in the README as a next step.
+4. Update the context rule in `CLAUDE.md` to allow the codebase overview.
+5. Decide on the `.vscode/` edits.
+6. Merge `feature/explain` into `main`, then push it with the `pre-assessment` tag, or the
    README diff link will not resolve.
-5. Later: symbols first then references, rescan only changed files, a file-level view that
-   expands on click, keeping focus across redraws.

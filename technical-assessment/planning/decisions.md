@@ -149,3 +149,27 @@ Entries marked *proposed* wait for approval of `plan.md`.
   one-commit-per-task history was not kept.
 - **Choice:** group by layer (scanner, AI modules, helpers, UI, docs) so each commit builds.
 - **Cost:** the history does not show the order the work happened in; this log does.
+
+## 2026-12-04: Explain for edges
+- **Asked:** the user wanted relationships explained too.
+- **Choice:** clicking an edge selects it without re-laying out the graph. The prompt holds
+  only the two ends, the edges between them and the overview, with its own instruction.
+- **Alternative:** a separate button or a context menu. One button that relabels is simpler.
+- **Cost:** the extractor does not record where a reference occurs, so the model has to find
+  the use in the source, and it can be cut off if that symbol is very long.
+
+## 2026-12-04: Name search in the webview
+- **Choice:** case-insensitive substring over all nodes, ranked exact, prefix, substring.
+  Choosing a hidden type switches that type on.
+- **Where:** `media/search.js`, no DOM access, so the existing tests can load it.
+- **Alternatives:** fuzzy matching (a dependency or more code); VS Code's quick pick
+  (leaves the graph).
+- **Cost:** no search by file path for symbols, and no typo tolerance.
+
+## 2026-12-04: Ctrl+F is a VS Code keybinding with our own focus context
+- **Choice:** a `mycelium.search` command bound to Ctrl+F / Cmd+F when
+  `mycelium.graphFocused`. The webview reports focus and the host sets that context.
+- **Rejected:** a `keydown` listener in the webview (VS Code still opened the editor's
+  find) and `focusedView == mycelium.graphView` (never matched).
+- **Also needed:** focusing the webview on `pointerdown` over the graph, because a click
+  there did not move keyboard focus. Removing it made the shortcut fail again.

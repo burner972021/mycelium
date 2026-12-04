@@ -1,7 +1,8 @@
 # Plan: "Explain this neighbourhood"
 
-Status: **approved 2026-12-04**. Tasks 1 to 6 and 8 are implemented, uncommitted. Task 0 and
-task 7 need a real model; see `handoff.md`.
+Status: **approved 2026-12-04**. Tasks 1 to 6 and 8 are done and committed. Task 7
+(dogfooding) is partly done; see `handoff.md`. Later changes to this plan (immediate
+neighbours only, a codebase overview, links) are in `decisions.md`.
 
 Baseline: `1cc21ce` (tag `pre-assessment`, v0.9.0). On 2026-12-04 type check, lint and
 13 tests passed.
